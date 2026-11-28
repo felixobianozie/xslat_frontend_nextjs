@@ -296,6 +296,11 @@ export interface MigrationReportData {
     student_name: string;
     reason: string;
   }[];
+  fees_created: number;
+  fee_exclusions_carried: number;
+  // Arms created during the migration (e.g. "-Next" arms) that no copied fee
+  // is charged in yet, as "Level Arm" labels.
+  arms_without_fees: string[];
   notes: string[];
 }
 

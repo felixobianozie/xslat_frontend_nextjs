@@ -491,7 +491,9 @@ interface ListToolbarProps {
   secondaryLabel?: string;
   onSecondary?: () => void;
   // Further plain buttons, shown between the second button and the main one.
-  extraActions?: { label: string; onClick: () => void }[];
+  // `isPending` shows the loading dots and disables the button, as the save
+  // buttons do, so a running action cannot be started twice.
+  extraActions?: { label: string; onClick: () => void; isPending?: boolean }[];
 }
 
 const PLAIN_ACTION_CLASS =
@@ -528,9 +530,18 @@ export function ListToolbar({
             key={action.label}
             type="button"
             onClick={action.onClick}
-            className={PLAIN_ACTION_CLASS}
+            disabled={action.isPending}
+            className={`${PLAIN_ACTION_CLASS} relative disabled:cursor-not-allowed disabled:opacity-70`}
           >
-            <span>{action.label}</span>
+            {/* The label stays in the layout so the button width does not jump. */}
+            <span className={action.isPending ? "invisible" : ""}>
+              {action.label}
+            </span>
+            {action.isPending && (
+              <span className="absolute inset-0 flex items-center justify-center">
+                <ButtonLoader dotColor="bg-violet-500" />
+              </span>
+            )}
           </button>
         ))}
         {actionLabel && onAction && (

@@ -63,13 +63,16 @@ export default function CheckResultsPage() {
       return toStudentResult(data.data);
     },
     // The failure is also shown in the form, so a toast is for the visitor who
-    // has scrolled past it. The "earlier results first" message is long and
-    // lists terms, so its toast is short and the guidance box carries the rest.
+    // has scrolled past it. The "earlier results first" and "fees outstanding"
+    // messages are long, so their toasts are short and the boxes in the form
+    // carry the rest.
     onError: (error) => {
       toast.error(
         error.kind === "previous_results_pending"
           ? "Please view your earlier results first."
-          : error.message,
+          : error.kind === "fees_outstanding"
+            ? "This result is withheld until outstanding fees are paid."
+            : error.message,
       );
     },
     retry: false,

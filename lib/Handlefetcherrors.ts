@@ -48,6 +48,12 @@ export type ApiError = {
   status?: number;
   message: string;
   data?: Record<string, string[]> | null;
+  // The body's machine-readable `code` when it has one (e.g.
+  // "fees_outstanding"), so a page can tell apart failures that share a status.
+  code?: string;
+  // The raw response body, for extra data a page needs beyond the message
+  // (e.g. the list of fees behind "fees_outstanding").
+  body?: Record<string, unknown> | null;
 };
 
 // Reserved keys that are never treated as field-level errors.
@@ -213,6 +219,9 @@ export async function handleFetchErrors<T = any>(
       status: response.status,
       message, // Flattened, display-ready string — render this directly in the UI
       data: fieldErrors, // Normalized field errors — use for per-field inline validation
+      code: typeof body?.code === "string" ? body.code : undefined,
+      body:
+        body && typeof body === "object" && !Array.isArray(body) ? body : null,
     },
   };
 }

@@ -76,13 +76,21 @@ export default async function ArmDetailPage({ searchParams }: ArmPageProps) {
     <div className="space-y-6">
       {/* Back-to-list anchor so the user can navigate up without using the
           browser's back button. */}
-      <Link
-        href="/dashboard/arms"
-        className="inline-flex items-center gap-1.5 text-xs text-violet-600 hover:text-violet-700"
-      >
-        <ArrowLeft size={12} />
-        Back to class list
-      </Link>
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          href="/dashboard/arms"
+          className="inline-flex items-center gap-1.5 text-xs text-violet-600 hover:text-violet-700"
+        >
+          <ArrowLeft size={12} />
+          Back to class list
+        </Link>
+        <Link
+          href={`/dashboard/fees/arm?id=${id}`}
+          className="rounded-full border border-violet-200 px-4 py-1.5 text-xs font-semibold text-violet-700 transition-colors hover:bg-violet-50"
+        >
+          Fees
+        </Link>
+      </div>
 
       <ArmDetailsProvider armId={id}>
         <ArmInfo />

@@ -50,6 +50,8 @@ export default function MigrationReport({
     { label: "Subjects", value: report.subjects_created },
     { label: "Subject arms", value: report.subject_arms_created },
     { label: "Enrollments", value: report.enrollments_created },
+    { label: "Fees", value: report.fees_created },
+    { label: "Fee exclusions", value: report.fee_exclusions_carried },
   ];
 
   return (
@@ -120,8 +122,18 @@ export default function MigrationReport({
         <ReportSection title="Subject exclusions not copied">
           {report.dropped_subject_exclusions.map((item, index) => (
             <li key={index}>
-              {item.student_name} — {item.subject_name}:{" "}
-              {readable(item.reason)}
+              {item.student_name} — {item.subject_name}: {readable(item.reason)}
+            </li>
+          ))}
+        </ReportSection>
+      )}
+
+      {report.arms_without_fees.length > 0 && (
+        <ReportSection title="Arms without fees">
+          {report.arms_without_fees.map((arm) => (
+            <li key={arm}>
+              {arm}: created during the migration, so no copied fee is charged
+              in it yet. Add the term&apos;s fees to it under Fees.
             </li>
           ))}
         </ReportSection>

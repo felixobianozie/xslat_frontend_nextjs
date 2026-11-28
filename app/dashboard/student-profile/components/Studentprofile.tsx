@@ -63,6 +63,7 @@ import {
   type StudentForm,
 } from "../studentprofile";
 import { ContactFields, PersonalFields } from "./Studentfields";
+import StudentFeesCard from "@/app/dashboard/fees/components/Studentfeescard";
 
 const SCHOOL_ID = process.env.NEXT_PUBLIC_SCHOOL_ID ?? "";
 
@@ -438,6 +439,10 @@ export default function StudentProfile({
             </DetailRow>
           </dl>
         </ProfileSection>
+      </div>
+
+      <div className="mt-4">
+        <StudentFeesCard studentId={studentId} />
       </div>
     </div>
   );

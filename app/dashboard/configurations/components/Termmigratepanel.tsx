@@ -58,7 +58,9 @@ type FlagKey =
   | "include_subject_arms"
   | "include_subject_teachers"
   | "include_subject_categories"
-  | "include_subject_exclusions";
+  | "include_subject_exclusions"
+  | "include_fees"
+  | "include_fee_exclusions";
 
 interface FlagOption {
   key: FlagKey;
@@ -107,11 +109,21 @@ const FLAG_OPTIONS: FlagOption[] = [
     label: "Subject exclusions",
     needs: ["include_subjects"],
   },
+  {
+    key: "include_fees",
+    label: "Fees (charged in the new copies of the same arms)",
+    needs: ["include_arms"],
+  },
+  {
+    key: "include_fee_exclusions",
+    label: "Fee exclusions",
+    needs: ["include_fees"],
+  },
 ];
 
 type FlagState = Record<FlagKey, boolean>;
 
-// Everything is copied except subject exclusions.
+// Everything is copied except subject exclusions and fees.
 const DEFAULT_FLAGS: FlagState = {
   include_sections: true,
   include_levels: true,
@@ -124,6 +136,8 @@ const DEFAULT_FLAGS: FlagState = {
   include_subject_teachers: true,
   include_subject_categories: true,
   include_subject_exclusions: false,
+  include_fees: false,
+  include_fee_exclusions: false,
 };
 
 // Returns a copy of `flags` with `key` switched off, along with every option

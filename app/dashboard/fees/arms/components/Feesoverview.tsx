@@ -3,443 +3,349 @@
 // ─────────────────────────────────────────
 // app/dashboard/fees/arms/components/Feesoverview.tsx
 //
-// The fees overview: the whole school's collection at a glance, then one row
-// per class that opens that class's fees. Classes are cards on a phone and a
-// table on wide screens. Search, filters and sorting work on the loaded
-// classes straight away.
+// The fees overview for a term (the current term unless another is picked):
+// headline figures, takings, collections by method and by fee category, and
+// one row per class leading to its fees page. A past term is read-only for
+// charges (payments towards it can still be recorded).
 // ─────────────────────────────────────────
 
 import { useState } from "react";
 import Link from "next/link";
 import {
+  Banknote,
   ChevronRight,
   Hourglass,
   Search,
   UserCheck,
   UserMinus,
   Wallet,
-  X,
 } from "lucide-react";
 import EmptyState from "@/app/dashboard/components/Emptystate";
-import FilterPanel, {
-  type FilterGroupConfig,
-  type FilterValues,
-} from "@/app/dashboard/components/Filterpanel";
-import ResultCount from "@/app/dashboard/components/Resultcount";
 import FeesStat from "../../components/Feesstat";
 import ProgressBar, { rateTone } from "../../components/Progressbar";
-import ProgressRing from "../../components/Progressring";
-import SampleDataBadge from "../../components/Sampledatabadge";
+import FeesLayout, { FeesButton } from "../../components/Feeslayout";
+import TermPicker from "../../components/Termpicker";
+import { LoadError, LoadingBlock } from "../../components/Loadstate";
 import {
-  filterArms,
-  formatNaira,
-  formatNairaCompact,
+  CATEGORY_LABELS,
+  formatMoney,
+  formatMoneyCompact,
+  PAYMENT_METHOD_LABELS,
   percent,
-  schoolTotals,
-  sortArms,
-  type ArmCollectionFilter,
-  type ArmSort,
+  toAmount,
 } from "../../fees";
 import { useFeesOverview } from "../../hooks/Usefees";
 
-const SORT_OPTIONS: { value: ArmSort; label: string }[] = [
-  { value: "class", label: "Class order" },
-  { value: "owing", label: "Most owed first" },
-  { value: "rate", label: "Lowest collection first" },
-];
+const SETUP_HREF = "/dashboard/configurations?tab=fees&view=term";
 
-const armHref = (armId: string) => `/dashboard/fees/arm?id=${armId}`;
+export default function FeesOverview() {
+  const [termId, setTermId] = useState<string | undefined>();
+  const [isCurrent, setIsCurrent] = useState(true);
+  const [search, setSearch] = useState("");
+  const overview = useFeesOverview(termId);
 
-function OverviewSkeleton() {
+  const actions = (
+    <>
+      <FeesButton href="/dashboard/fees/counter" tone="primary">
+        <Banknote size={14} /> Take a payment
+      </FeesButton>
+      <FeesButton href="/dashboard/fees/debtors">Debtors</FeesButton>
+      <FeesButton href="/dashboard/fees/reports">Cash book</FeesButton>
+      <FeesButton href={SETUP_HREF}>Set up fees</FeesButton>
+    </>
+  );
+
   return (
-    <div className="animate-pulse space-y-4" aria-busy="true" aria-label="Loading fees">
-      <div className="h-44 rounded-3xl bg-slate-200/70" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((n) => (
-          <div key={n} className="h-32 rounded-2xl bg-slate-200/70" />
-        ))}
-      </div>
-      <div className="h-10 rounded-xl bg-slate-200/70" />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
-        {[0, 1, 2, 3].map((n) => (
-          <div key={n} className="h-36 rounded-2xl bg-slate-200/70 xl:h-14" />
-        ))}
-      </div>
-    </div>
+    <FeesLayout
+      title="Fees"
+      description="What each class was charged, what has come in and what is still owed."
+      actions={actions}
+    >
+      <TermPicker
+        onChange={(id, current) => {
+          setTermId(id);
+          setIsCurrent(current);
+        }}
+      />
+
+      {!isCurrent && (
+        <p className="rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+          This term is closed: its charges can no longer change, but payments
+          towards it can still be recorded.
+        </p>
+      )}
+
+      {overview.isPending ? (
+        <LoadingBlock />
+      ) : overview.isError ? (
+        overview.error.message.includes("no current term") ? (
+          <div className="space-y-4 text-center">
+            <EmptyState
+              title="No current term"
+              description="Set the school's current session and term to start working with fees."
+            />
+            <FeesButton href="/dashboard/configurations">
+              Open Configurations
+            </FeesButton>
+          </div>
+        ) : (
+          <LoadError
+            error={overview.error}
+            onRetry={() => overview.refetch()}
+          />
+        )
+      ) : (
+        <OverviewBody
+          data={overview.data.data}
+          search={search}
+          onSearch={setSearch}
+        />
+      )}
+    </FeesLayout>
   );
 }
 
-export default function FeesOverview() {
-  const { data, isPending, isError, error, refetch } = useFeesOverview();
+function OverviewBody({
+  data,
+  search,
+  onSearch,
+}: {
+  data: FeesOverview;
+  search: string;
+  onSearch: (value: string) => void;
+}) {
+  const { totals, currency } = data;
+  const money = (value: Money) => formatMoney(value, currency);
+  const compact = (value: Money) => formatMoneyCompact(value, currency);
 
-  const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<FilterValues>({});
-  const [sort, setSort] = useState<ArmSort>("class");
-
-  if (isPending) {
+  if (totals.students === 0) {
     return (
-      <div className="space-y-6">
-        <PageHeader />
-        <OverviewSkeleton />
+      <div className="space-y-4 text-center">
+        <EmptyState
+          title="No fees set up for this term"
+          description="Create the term's fees, or copy last term's, and every student they apply to is billed straight away."
+        />
+        <FeesButton href={SETUP_HREF} tone="primary">
+          Set up fees
+        </FeesButton>
       </div>
     );
   }
 
-  if (isError) {
-    return (
-      <div className="space-y-6">
-        <PageHeader />
-        <div className="rounded-2xl border border-rose-100 bg-rose-50 p-6 text-center">
-          <p className="text-sm font-semibold text-rose-700">
-            We could not load the fees.
-          </p>
-          <p className="mt-1 text-xs text-rose-600">{error.message}</p>
-          <button
-            type="button"
-            onClick={() => refetch()}
-            className="mt-4 cursor-pointer rounded-full bg-rose-600 px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
-          >
-            Try again
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const totals = schoolTotals(data.arms);
-  const sections = [...new Set(data.arms.map((row) => row.arm.section))];
-
-  const filterGroups: FilterGroupConfig[] = [
-    {
-      key: "section",
-      title: "Section",
-      mode: "multi",
-      options: sections.map((name) => ({ label: name, value: name })),
-    },
-    {
-      key: "collection",
-      title: "Collection",
-      mode: "single",
-      options: [
-        { label: "Has debtors", value: "debtors" },
-        { label: "Fully cleared", value: "cleared" },
-      ],
-    },
-  ];
-
-  const visible = sortArms(
-    filterArms(data.arms, {
-      search,
-      sections: filters.section ?? [],
-      collection: (filters.collection?.[0] ?? "") as ArmCollectionFilter,
-    }),
-    sort,
-  );
-  const isFiltered =
-    search.trim() !== "" || Object.values(filters).some((v) => v.length > 0);
-
-  function clearEverything() {
-    setSearch("");
-    setFilters({});
-  }
+  const query = search.trim().toLowerCase();
+  const arms = data.arms.filter((row) => {
+    if (!query) return true;
+    const label =
+      `${row.arm?.level ?? ""} ${row.arm?.name ?? ""}`.toLowerCase();
+    return label.includes(query);
+  });
 
   return (
-    <div className="space-y-6">
-      <PageHeader term={`${data.term.name} \u00B7 ${data.term.session}`} />
-
-      {/* Collection summary */}
+    <div className="space-y-5">
       <section
-        aria-label="Collection summary"
-        className="relative overflow-hidden rounded-3xl bg-linear-to-br from-indigo-950 via-indigo-900 to-violet-800 p-5 text-white shadow-lg sm:p-7"
+        aria-label="Key figures"
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
       >
-        <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/5" />
-        <div className="pointer-events-none absolute -bottom-20 left-1/3 h-48 w-48 rounded-full bg-amber-400/10" />
-
-        <div className="relative flex items-center justify-between gap-5">
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-indigo-200">
-              Collected this term
-            </p>
-            <p className="mt-1 text-3xl font-bold leading-tight sm:text-4xl">
-              {formatNaira(totals.collected)}
-            </p>
-            <p className="mt-1 text-sm text-indigo-200">
-              of {formatNaira(totals.expected)} collectible
-            </p>
-          </div>
-
-          <ProgressRing value={totals.rate} label={`${totals.rate}% collected`}>
-            <span className="text-2xl font-bold leading-none">
-              {totals.rate}%
-            </span>
-            <span className="mt-1 text-[10px] uppercase tracking-wide text-indigo-200">
-              collected
-            </span>
-          </ProgressRing>
-        </div>
-      </section>
-
-      {/* Key figures */}
-      <section aria-label="Key figures" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <FeesStat
-          label="Collectible"
-          value={formatNairaCompact(totals.expected)}
-          valueTitle={formatNaira(totals.expected)}
-          sub="This term and arrears"
-          icon={<Wallet size={18} />}
+          label="Charged this term"
+          value={compact(totals.charged)}
+          valueTitle={money(totals.charged)}
+          sub={`${money(totals.discounts)} in discounts`}
+          icon={<Wallet size={16} />}
           tone="violet"
         />
         <FeesStat
-          label="Still to collect"
-          value={formatNairaCompact(totals.outstanding)}
-          valueTitle={formatNaira(totals.outstanding)}
-          sub={`${100 - totals.rate}% of the total`}
-          icon={<Hourglass size={18} />}
-          tone="amber"
-        />
-        <FeesStat
-          label="Students cleared"
-          value={String(totals.cleared)}
-          sub={`of ${totals.students} students`}
-          icon={<UserCheck size={18} />}
+          label="Collected"
+          value={compact(totals.collected)}
+          valueTitle={money(totals.collected)}
+          sub={`${totals.collection_rate}% of what was charged`}
+          icon={<UserCheck size={16} />}
           tone="emerald"
         />
         <FeesStat
-          label="Students owing"
-          value={String(totals.indebted)}
-          sub={`${percent(totals.indebted, totals.students)}% of students`}
-          icon={<UserMinus size={18} />}
+          label="Still owed this term"
+          value={compact(totals.outstanding)}
+          valueTitle={money(totals.outstanding)}
+          sub={`${totals.students_owing} of ${totals.students} students owe`}
+          icon={<UserMinus size={16} />}
           tone="rose"
+        />
+        <FeesStat
+          label="Arrears from earlier terms"
+          value={compact(totals.arrears)}
+          valueTitle={money(totals.arrears)}
+          sub={`${totals.students_cleared} students fully cleared`}
+          icon={<Hourglass size={16} />}
+          tone="amber"
         />
       </section>
 
-      {/* Search, filter and sort */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative min-w-0 flex-1">
-          <Search
-            size={14}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            aria-hidden="true"
-          />
-          <input
-            type="text"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search a class, e.g. JSS 1 or SS2"
-            aria-label="Search classes"
-            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-xs text-slate-800 placeholder:text-slate-400 focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-100"
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch("")}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded-full p-1 text-slate-400 transition-colors hover:text-slate-700"
-            >
-              <X size={13} />
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <FilterPanel
-            groups={filterGroups}
-            applied={filters}
-            onApply={setFilters}
-            onReset={() => setFilters({})}
-          />
-          <label className="sr-only" htmlFor="class-sort">
-            Sort classes
-          </label>
-          <select
-            id="class-sort"
-            value={sort}
-            onChange={(event) => setSort(event.target.value as ArmSort)}
-            className="min-w-0 flex-1 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700 focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-100 sm:flex-none"
+      <section className="grid gap-3 md:grid-cols-3">
+        <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+          <h2 className="text-xs font-semibold text-slate-500">Takings</h2>
+          <p className="mt-2 text-lg font-bold text-slate-800">
+            {money(data.takings.today)}
+          </p>
+          <p className="text-xs text-slate-400">today</p>
+          <p className="mt-2 text-sm font-semibold text-slate-700">
+            {money(data.takings.this_week)}
+          </p>
+          <p className="text-xs text-slate-400">this week</p>
+          <Link
+            href="/dashboard/fees/reports"
+            className="mt-3 inline-block text-xs font-semibold text-violet-600 hover:text-violet-700"
           >
-            {SORT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            Open the cash book
+          </Link>
         </div>
-      </div>
-
-      <div className="text-xs text-slate-500">
-        <ResultCount
-          count={visible.length}
-          singular="class"
-          plural="classes"
-          filtered={isFiltered}
+        <BreakdownCard
+          title="Collected by method"
+          lines={data.by_method.map((line) => ({
+            label: PAYMENT_METHOD_LABELS[line.method],
+            value: money(line.amount),
+            share: percent(line.amount, totals.collected),
+          }))}
         />
-      </div>
+        <BreakdownCard
+          title="By fee category"
+          lines={data.by_category.map((line) => ({
+            label: CATEGORY_LABELS[line.category],
+            value: `${money(line.paid)} of ${money(line.charged)}`,
+            share: percent(line.paid, line.charged),
+          }))}
+        />
+      </section>
 
-      {visible.length === 0 ? (
-        <div className="space-y-3 text-center">
-          <EmptyState
-            title="No classes match"
-            description="Try a different search, or clear the filters."
-          />
-          {isFiltered && (
-            <button
-              type="button"
-              onClick={clearEverything}
-              className="cursor-pointer rounded-full border border-violet-200 px-5 py-2 text-xs font-semibold text-violet-700 transition-colors hover:bg-violet-50"
-            >
-              Clear search and filters
-            </button>
-          )}
+      <section aria-label="Classes" className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-bold text-slate-700">Classes</h2>
+          <label className="relative w-full max-w-xs">
+            <span className="sr-only">Search classes</span>
+            <Search
+              size={14}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              value={search}
+              onChange={(event) => onSearch(event.target.value)}
+              placeholder="Search classes"
+              className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs focus:border-violet-400 focus:outline-none"
+            />
+          </label>
         </div>
-      ) : (
-        <>
-          {/* Phones and tablets: one card per class */}
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:hidden">
-            {visible.map((row) => {
+
+        {arms.length === 0 ? (
+          <EmptyState variant="search" title="No class matches" />
+        ) : (
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {arms.map((row) => {
               const rate = percent(row.collected, row.expected);
-              return (
-                <li key={row.arm.id} className="min-w-0">
-                  <Link
-                    href={armHref(row.arm.id)}
-                    className="group block rounded-2xl border border-slate-100 bg-white p-4 shadow-sm transition hover:border-violet-200 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-base font-bold text-slate-800">
-                          {row.arm.name}
-                        </p>
-                        <p className="text-xs text-slate-400">{row.arm.section}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-lg font-bold leading-tight text-slate-800">
-                          {rate}%
-                        </p>
-                        <p className="text-[10px] uppercase tracking-wide text-slate-400">
-                          collected
-                        </p>
-                      </div>
+              const label = row.arm
+                ? `${row.arm.level} ${row.arm.name}`
+                : "No class";
+              const content = (
+                <>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-slate-800">
+                        {label}
+                      </p>
+                      <p className="text-xs text-slate-400">
+                        {row.students} students · {row.indebted} owing
+                      </p>
                     </div>
-
-                    <ProgressBar
-                      value={rate}
-                      tone={rateTone(rate)}
-                      label={`${row.arm.name} collection`}
-                      className="mt-3"
-                    />
-                    <p className="mt-2 text-xs text-slate-500">
-                      {formatNaira(row.collected)} of {formatNaira(row.expected)}
+                    {row.arm && (
+                      <ChevronRight size={16} className="mt-1 text-slate-300" />
+                    )}
+                  </div>
+                  <ProgressBar
+                    value={rate}
+                    label={`${label}: ${rate}% collected`}
+                    tone={rateTone(rate)}
+                    className="mt-3"
+                  />
+                  <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                    <div>
+                      <dt className="text-slate-400">Expected</dt>
+                      <dd className="font-semibold text-slate-700">
+                        {compact(row.expected)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-slate-400">Collected</dt>
+                      <dd className="font-semibold text-emerald-700">
+                        {compact(row.collected)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-slate-400">Owed</dt>
+                      <dd className="font-semibold text-rose-700">
+                        {compact(row.outstanding)}
+                      </dd>
+                    </div>
+                  </dl>
+                  {toAmount(row.arrears) > 0 && (
+                    <p className="mt-2 text-xs text-amber-700">
+                      Plus {money(row.arrears)} arrears from earlier terms
                     </p>
-
-                    <div className="mt-3 flex items-center gap-2 text-[11px] font-semibold">
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700">
-                        {row.cleared} cleared
-                      </span>
-                      <span className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-700">
-                        {row.indebted} owing
-                      </span>
-                      <ChevronRight
-                        size={16}
-                        className="ml-auto text-slate-300 transition-colors group-hover:text-violet-500"
-                        aria-hidden="true"
-                      />
+                  )}
+                </>
+              );
+              return (
+                <li key={row.arm?.id ?? "none"}>
+                  {row.arm ? (
+                    <Link
+                      href={`/dashboard/fees/arm?id=${row.arm.id}`}
+                      className="block rounded-2xl border border-slate-100 bg-white p-4 shadow-sm transition-shadow hover:shadow-md"
+                    >
+                      {content}
+                    </Link>
+                  ) : (
+                    <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+                      {content}
                     </div>
-                  </Link>
+                  )}
                 </li>
               );
             })}
           </ul>
-
-          {/* Wide screens: one table row per class */}
-          <div className="hidden overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-sm xl:block">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-400">
-                <tr>
-                  <th scope="col" className="px-5 py-3 font-semibold">Class</th>
-                  <th scope="col" className="px-3 py-3 text-right font-semibold">Students</th>
-                  <th scope="col" className="px-3 py-3 text-right font-semibold">Cleared</th>
-                  <th scope="col" className="px-3 py-3 text-right font-semibold">Owing</th>
-                  <th scope="col" className="px-3 py-3 text-right font-semibold">Collected</th>
-                  <th scope="col" className="px-3 py-3 text-right font-semibold">Collectible</th>
-                  <th scope="col" className="w-48 px-5 py-3 font-semibold">Progress</th>
-                  <th scope="col" className="px-5 py-3"><span className="sr-only">Open</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((row) => {
-                  const rate = percent(row.collected, row.expected);
-                  return (
-                    <tr
-                      key={row.arm.id}
-                      className="border-t border-slate-100 transition-colors hover:bg-violet-50/40"
-                    >
-                      <td className="px-5 py-3.5">
-                        <Link
-                          href={armHref(row.arm.id)}
-                          className="font-semibold text-slate-800 hover:text-violet-700 focus-visible:outline-none focus-visible:underline"
-                        >
-                          {row.arm.name}
-                        </Link>
-                        <p className="text-xs text-slate-400">{row.arm.section}</p>
-                      </td>
-                      <td className="px-3 py-3.5 text-right tabular-nums text-slate-600">
-                        {row.students}
-                      </td>
-                      <td className="px-3 py-3.5 text-right tabular-nums font-semibold text-emerald-600">
-                        {row.cleared}
-                      </td>
-                      <td className="px-3 py-3.5 text-right tabular-nums font-semibold text-rose-600">
-                        {row.indebted}
-                      </td>
-                      <td className="px-3 py-3.5 text-right tabular-nums text-slate-700">
-                        {formatNaira(row.collected)}
-                      </td>
-                      <td className="px-3 py-3.5 text-right tabular-nums text-slate-500">
-                        {formatNaira(row.expected)}
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <ProgressBar
-                            value={rate}
-                            tone={rateTone(rate)}
-                            label={`${row.arm.name} collection`}
-                          />
-                          <span className="w-10 text-right text-xs font-semibold tabular-nums text-slate-600">
-                            {rate}%
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <Link
-                          href={armHref(row.arm.id)}
-                          aria-label={`Open ${row.arm.name} fees`}
-                          className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-violet-700 transition-colors hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
-                        >
-                          View
-                          <ChevronRight size={14} aria-hidden="true" />
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+        )}
+      </section>
     </div>
   );
 }
 
-function PageHeader({ term }: { term?: string }) {
+function BreakdownCard({
+  title,
+  lines,
+}: {
+  title: string;
+  lines: { label: string; value: string; share: number }[];
+}) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 className="text-xl font-bold text-slate-800 sm:text-2xl">Fees</h1>
-        <p className="mt-0.5 text-sm text-slate-500">
-          {term ?? "Fee collection by class"}
-        </p>
-      </div>
-      <SampleDataBadge />
-    </header>
+    <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+      <h2 className="text-xs font-semibold text-slate-500">{title}</h2>
+      {lines.length === 0 ? (
+        <p className="mt-3 text-xs text-slate-400">Nothing collected yet.</p>
+      ) : (
+        <ul className="mt-3 space-y-2.5">
+          {lines.map((line) => (
+            <li key={line.label}>
+              <div className="flex justify-between gap-2 text-xs">
+                <span className="truncate text-slate-600">{line.label}</span>
+                <span className="shrink-0 font-semibold text-slate-700">
+                  {line.value}
+                </span>
+              </div>
+              <ProgressBar
+                value={line.share}
+                label={`${line.label}: ${line.share}%`}
+                className="mt-1"
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

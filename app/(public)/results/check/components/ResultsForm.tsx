@@ -193,6 +193,7 @@ export default function ResultsForm({ mutation }: ResultsFormProps) {
 
   const failure = mutation.error;
   const isGuidance = failure?.kind === "previous_results_pending";
+  const isFeesOutstanding = failure?.kind === "fees_outstanding";
 
   return (
     <form
@@ -270,7 +271,33 @@ export default function ResultsForm({ mutation }: ResultsFormProps) {
           not a mistake, so it gets its own box, with the message's line breaks
           kept. The student ID and PIN stay filled in for the next try. */}
       {(localError || failure) &&
-        (!localError && isGuidance ? (
+        (!localError && isFeesOutstanding ? (
+          <div
+            role="alert"
+            aria-live="polite"
+            className="mt-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-3 text-sm leading-relaxed text-amber-900"
+          >
+            <p className="font-semibold">Result withheld for unpaid fees</p>
+            {failure.fees.length > 0 ? (
+              <>
+                <p className="mt-1">
+                  This result is available once these fees are paid:
+                </p>
+                <ul className="mt-1 list-disc pl-5">
+                  {failure.fees.map((fee) => (
+                    <li key={fee}>{fee}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="mt-1">{failure.message}</p>
+            )}
+            <p className="mt-2">
+              Please contact the school&apos;s accounts office. Your PIN was not
+              used.
+            </p>
+          </div>
+        ) : !localError && isGuidance ? (
           <div
             role="alert"
             aria-live="polite"

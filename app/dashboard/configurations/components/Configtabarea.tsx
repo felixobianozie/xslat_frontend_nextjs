@@ -4,21 +4,26 @@
 // Configtabarea.tsx
 //
 // Tab bar and tab content for the Configurations page. Inline tabs from 1440px
-// upwards and a dropdown below that. The ten tabs need about 1060px, and the
-// sidebar and page margins take another 240px, so the inline bar needs a
-// viewport of at least 1300px; 1440px leaves room to spare. Only the active tab
-// is mounted, so a tab fetches its data the first time it is opened.
+// upwards and a dropdown below that. The eleven tabs need about 1150px, and
+// the sidebar and page margins take another 240px, so the inline bar needs a
+// viewport of at least 1390px; 1440px still fits. Only the active tab is
+// mounted, so a tab fetches its data the first time it is opened.
+//
+// A link can open a given tab with ?tab=<slug> (see TAB_SLUGS), e.g.
+// /dashboard/configurations?tab=fees. Unknown slugs open the first tab.
 //
 // The data was fetched on the server in page.tsx and lives in
 // ConfigurationsProvider; each tab reads the slice it needs from there.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 
 import ArmAssignmentsTab from "./Armassignmentstab";
 import AssessmentFormatsTab from "./Assessmentformatstab";
 import CalendarTab from "./Calendartab";
+import FeesTab from "./Feestab";
 import GradingFormatsTab from "./Gradingformatstab";
 import PassRulesTab from "./Passrulestab";
 import PoliciesTab from "./Policiestab";
@@ -34,14 +39,33 @@ const TAB_LABELS = [
   "Assessment Formats",
   "Pass Rules",
   "Subjects",
+  "Fees",
   "School Calendar",
   "School Structure",
   "Arm Settings",
   "Roles & Permissions",
 ];
 
+// The ?tab= name of each tab, in TAB_LABELS order.
+const TAB_SLUGS = [
+  "policies",
+  "profile",
+  "grading",
+  "assessment-formats",
+  "pass-rules",
+  "subjects",
+  "fees",
+  "calendar",
+  "structure",
+  "arm-settings",
+  "roles",
+];
+
 export default function ConfigTabArea() {
-  const [activeTab, setActiveTab] = useState(0);
+  const searchParams = useSearchParams();
+  const [activeTab, setActiveTab] = useState(() =>
+    Math.max(0, TAB_SLUGS.indexOf(searchParams.get("tab") ?? "")),
+  );
   const [mobileDropdownOpen, setMobileDropdownOpen] = useState(false);
   const mobileDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -145,10 +169,11 @@ export default function ConfigTabArea() {
       {activeTab === 3 && <AssessmentFormatsTab />}
       {activeTab === 4 && <PassRulesTab />}
       {activeTab === 5 && <SubjectManagementTab />}
-      {activeTab === 6 && <CalendarTab />}
-      {activeTab === 7 && <SchoolStructureTab />}
-      {activeTab === 8 && <ArmAssignmentsTab />}
-      {activeTab === 9 && <RolesAndPermissionsTab />}
+      {activeTab === 6 && <FeesTab />}
+      {activeTab === 7 && <CalendarTab />}
+      {activeTab === 8 && <SchoolStructureTab />}
+      {activeTab === 9 && <ArmAssignmentsTab />}
+      {activeTab === 10 && <RolesAndPermissionsTab />}
     </div>
   );
 }

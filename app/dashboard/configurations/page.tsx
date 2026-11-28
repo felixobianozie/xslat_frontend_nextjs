@@ -50,7 +50,7 @@ import { ConfigurationsProvider } from "./context/Configurationsprovider";
 export const metadata: Metadata = {
   title: "Configurations",
   description:
-    "Manage school policies, the school profile, grading, assessment formats, pass rules, subjects, the school calendar, the school structure, arm settings and roles and permissions.",
+    "Manage school policies, the school profile, grading, assessment formats, pass rules, subjects, fees, the school calendar, the school structure, arm settings and roles and permissions.",
 };
 
 // ── Constants ────────────────────────────────────────────────────────────────

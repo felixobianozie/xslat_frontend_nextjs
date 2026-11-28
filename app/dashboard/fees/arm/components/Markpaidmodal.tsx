@@ -3,175 +3,117 @@
 // ─────────────────────────────────────────
 // app/dashboard/fees/arm/components/Markpaidmodal.tsx
 //
-// The confirmation before everything the ticked students owe is marked as
-// paid. It shows how many students and how much money are involved, names the
-// students, and keeps the confirm button locked until the person ticks that
-// the money has been received, so it cannot be done by a stray click.
+// Marks the chosen students as paid: each one's whole balance to date is
+// cleared, every term together, using money they already have first and one
+// bulk payment for the rest. Each student is cleared on their own; one who
+// cannot be cleared is reported and the rest still go ahead.
 // ─────────────────────────────────────────
 
 import { useState } from "react";
-import { CheckCheck, X } from "lucide-react";
-import { toast } from "react-toastify";
 import { personName } from "@/lib/Personname";
-import Overlay from "../../components/Overlay";
-import { formatNaira, studentTotals } from "../../fees";
+import SidePanel from "../../components/Sidepanel";
+import { FeesButton } from "../../components/Feeslayout";
+import { formatMoney } from "../../fees";
 import { useMarkPaid } from "../../hooks/Usefees";
 
-const TITLE_ID = "mark-paid-title";
-const NAMES_SHOWN = 6;
-
 interface MarkPaidModalProps {
-  armId: string;
-  armName: string;
-  /** The ticked students who owe something. */
-  students: StudentFees[];
-  /** Ticked students who owe nothing, and so are left out. */
-  skipped: number;
+  students: FeesStudentBrief[];
+  currency: FeesCurrency;
   onClose: () => void;
-  /** Called after the students have been marked as paid. */
-  onDone: () => void;
 }
 
 export default function MarkPaidModal({
-  armId,
-  armName,
   students,
-  skipped,
+  currency,
   onClose,
-  onDone,
 }: MarkPaidModalProps) {
-  const markPaid = useMarkPaid(armId);
-  const [confirmed, setConfirmed] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const markPaid = useMarkPaid();
+  const [results, setResults] = useState<MarkPaidResult[] | null>(null);
 
-  const total = students.reduce((sum, s) => sum + studentTotals(s).balance, 0);
-  const count = students.length;
-  const noun = count === 1 ? "student" : "students";
-
-  async function handleConfirm() {
-    setError(null);
-    try {
-      const result = await markPaid.mutateAsync(students.map((s) => s.id));
-      toast.success(
-        `${result.students} ${result.students === 1 ? "student" : "students"} marked as paid (${formatNaira(result.amount)}).`,
-      );
-      onDone();
-    } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "The students could not be marked as paid.",
-      );
-    }
+  function confirm() {
+    markPaid.mutate(
+      { students: students.map((student) => student.id) },
+      { onSuccess: (response) => setResults(response.data.results) },
+    );
   }
 
   return (
-    <Overlay onClose={onClose} labelledBy={TITLE_ID} placement="centre">
-      <header className="flex items-start gap-3 px-5 pb-3 pt-4 sm:pt-5">
-        <span
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600"
-          aria-hidden="true"
-        >
-          <CheckCheck size={20} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 id={TITLE_ID} className="text-base font-bold text-slate-800">
-            Mark as paid in full?
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">{armName}</p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-        >
-          <X size={18} />
-        </button>
-      </header>
-
-      <div className="flex-1 space-y-4 overflow-y-auto px-5 pb-2">
-        <p className="text-sm leading-relaxed text-slate-600">
-          {`This records everything these ${noun} still owe, this term's fees and any arrears, as paid today.`}
-        </p>
-
-        <dl className="grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-slate-50 p-3.5">
-            <dt className="text-[10px] uppercase tracking-wide text-slate-400">Students</dt>
-            <dd className="mt-1 text-xl font-bold text-slate-800">{count}</dd>
-          </div>
-          <div className="rounded-2xl bg-emerald-50 p-3.5">
-            <dt className="text-[10px] uppercase tracking-wide text-emerald-600">Amount to record</dt>
-            <dd className="mt-1 text-xl font-bold tabular-nums text-emerald-700">
-              {formatNaira(total)}
-            </dd>
-          </div>
-        </dl>
-
-        <ul className="max-h-40 divide-y divide-slate-100 overflow-y-auto rounded-2xl border border-slate-100 text-sm">
-          {students.slice(0, NAMES_SHOWN).map((student) => (
-            <li
-              key={student.id}
-              className="flex items-center justify-between gap-3 px-4 py-2.5"
+    <SidePanel
+      title="Mark as paid"
+      subtitle={`${students.length} student${students.length === 1 ? "" : "s"}`}
+      placement="centre"
+      onClose={onClose}
+      footer={
+        results ? (
+          <FeesButton tone="primary" onClick={onClose}>
+            Done
+          </FeesButton>
+        ) : (
+          <>
+            <FeesButton onClick={onClose}>Cancel</FeesButton>
+            <FeesButton
+              tone="primary"
+              onClick={confirm}
+              disabled={markPaid.isPending}
             >
-              <span className="min-w-0 truncate text-slate-700">
-                {personName(student)}
-              </span>
-              <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-500">
-                {formatNaira(studentTotals(student).balance)}
-              </span>
+              {markPaid.isPending ? "Working…" : "Mark as paid"}
+            </FeesButton>
+          </>
+        )
+      }
+    >
+      {results ? (
+        <ul className="space-y-2 text-sm">
+          {results.map((result) => (
+            <li
+              key={result.student.id}
+              className="rounded-xl border border-slate-100 px-3 py-2"
+            >
+              <p className="font-semibold text-slate-700">
+                {personName(result.student)}
+              </p>
+              <p
+                className={`text-xs ${result.error ? "text-rose-600" : "text-slate-500"}`}
+              >
+                {result.error
+                  ? `Not cleared: ${result.error}`
+                  : result.already_clear
+                    ? "Already clear: nothing was owed."
+                    : `Cleared. ${formatMoney(result.paid, currency)} recorded${
+                        result.receipt_number
+                          ? ` (${result.receipt_number})`
+                          : ""
+                      }${
+                        Number(result.credit_used) > 0
+                          ? `, ${formatMoney(result.credit_used, currency)} of their own credit used`
+                          : ""
+                      }.`}
+              </p>
             </li>
           ))}
-          {count > NAMES_SHOWN && (
-            <li className="px-4 py-2.5 text-xs text-slate-400">
-              and {count - NAMES_SHOWN} more
-            </li>
-          )}
         </ul>
-
-        {skipped > 0 && (
-          <p className="text-xs text-slate-400">
-            {skipped} selected {skipped === 1 ? "student owes" : "students owe"}{" "}
-            nothing and {skipped === 1 ? "is" : "are"} left out.
+      ) : (
+        <div className="space-y-3 text-sm text-slate-600">
+          <p>
+            Each student&apos;s whole balance to date (this term and any
+            arrears) is cleared. Money they already have is used first; one
+            payment, without a method or date, records the rest.
           </p>
-        )}
-
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
-          <input
-            type="checkbox"
-            checked={confirmed}
-            onChange={(event) => setConfirmed(event.target.checked)}
-            className="mt-0.5 h-4 w-4 cursor-pointer accent-amber-600"
-          />
-          <span className="text-sm font-medium leading-snug text-amber-900">
-            I confirm that this money has been received.
-          </span>
-        </label>
-
-        {error && (
-          <p role="alert" className="text-xs font-medium text-rose-600">
-            {error}
-          </p>
-        )}
-      </div>
-
-      <footer className="flex flex-col-reverse gap-2 border-t border-slate-100 px-5 py-4 sm:flex-row sm:justify-end">
-        <button
-          type="button"
-          onClick={onClose}
-          className="cursor-pointer rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          onClick={handleConfirm}
-          disabled={!confirmed || markPaid.isPending}
-          className="cursor-pointer rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-emerald-200"
-        >
-          {markPaid.isPending ? "Marking\u2026" : `Mark ${count} as paid`}
-        </button>
-      </footer>
-    </Overlay>
+          <ul className="max-h-60 space-y-1 overflow-y-auto rounded-xl bg-slate-50 px-3 py-2 text-xs">
+            {students.map((student) => (
+              <li key={student.id}>{personName(student)}</li>
+            ))}
+          </ul>
+          {markPaid.error && (
+            <p
+              role="alert"
+              className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700"
+            >
+              {markPaid.error.message}
+            </p>
+          )}
+        </div>
+      )}
+    </SidePanel>
   );
 }

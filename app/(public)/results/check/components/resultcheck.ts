@@ -126,6 +126,7 @@ export function pickDefaultTerm(
 
 export type CheckErrorKind =
   | "previous_results_pending" // 403: the school wants earlier results viewed first
+  | "fees_outstanding" // 403: unpaid fees withhold the result
   | "ambiguous_result" // 409: more than one result could be meant
   | "throttled" // 429: too many attempts
   | "not_found" // 400: no result for these details
@@ -135,11 +136,19 @@ export type CheckErrorKind =
 export class CheckResultError extends Error {
   kind: CheckErrorKind;
   status?: number;
+  // For "fees_outstanding": the fees withholding the result.
+  fees: string[];
 
-  constructor(kind: CheckErrorKind, message: string, status?: number) {
+  constructor(
+    kind: CheckErrorKind,
+    message: string,
+    status?: number,
+    fees: string[] = [],
+  ) {
     super(message);
     this.kind = kind;
     this.status = status;
+    this.fees = fees;
   }
 }
 
@@ -153,18 +162,27 @@ export function throttleMessage(message: string): string {
   return `Too many attempts. Please wait ${seconds} second${seconds === "1" ? "" : "s"} and try again.`;
 }
 
-// Sorts a failed check by its HTTP status. The shared fetch helper drops the
-// body's `code`, so the status is what tells the cases apart; on this endpoint
-// 403 and 409 each have exactly one meaning.
+// Sorts a failed check. The two 403s are told apart by the body's `code`;
+// other failures by their HTTP status (409 has exactly one meaning here).
 export function describeCheckError(
-  error: Pick<ApiError, "status" | "message">,
+  error: Pick<ApiError, "status" | "message" | "code" | "body">,
 ): CheckResultError {
-  const { status, message } = error;
+  const { status, message, code, body } = error;
+  // The body's own message. `message` also carries the body's extra data
+  // (the terms or fees) flattened into text.
+  const ownMessage = typeof body?.message === "string" ? body.message : message;
 
+  // Unpaid fees withhold the result. The body names the fees.
+  if (code === "fees_outstanding") {
+    const fees = Array.isArray(body?.fees)
+      ? body.fees.filter((fee): fee is string => typeof fee === "string")
+      : [];
+    return new CheckResultError("fees_outstanding", ownMessage, status, fees);
+  }
   // The school requires earlier results to be viewed first. The message already
   // lists the terms, one to a line.
   if (status === 403) {
-    return new CheckResultError("previous_results_pending", message, status);
+    return new CheckResultError("previous_results_pending", ownMessage, status);
   }
   // More than one result could be this student's for the term; the school has
   // to sort it out.

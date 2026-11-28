@@ -3,129 +3,167 @@
 // ─────────────────────────────────────────
 // app/dashboard/fees/arm/components/Armfees.tsx
 //
-// A class's fees page. It loads the class and ties the pieces together: the
-// summary, the student list, the payment panel for one student, and the
-// confirmation for marking the ticked students as paid.
+// One class's fees page: the standing and schedule, the student list, and the
+// panels it opens (payment, discounts, waiver, receipt, Mark as paid). Class
+// actions print every invoice, download the class's bills as CSV, and resync
+// the class's bills with its fees.
 // ─────────────────────────────────────────
 
 import { useState } from "react";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import { useArmFees } from "../../hooks/Usefees";
+import { Download, Printer, RefreshCw } from "lucide-react";
+import { toast } from "react-toastify";
+import FeesLayout, { FeesButton } from "../../components/Feeslayout";
+import { LoadError, LoadingBlock } from "../../components/Loadstate";
+import DiscountPanel from "../../components/Discountpanel";
+import WaiverPanel from "../../components/Waiverpanel";
+import ReceiptPanel from "../../components/Receiptpanel";
+import { useInvoicePrinter } from "../../components/Invoiceprinter";
+import { useClassFees, useFeesApi, useResyncBills } from "../../hooks/Usefees";
 import ArmSummary from "./Armsummary";
-import MarkPaidModal from "./Markpaidmodal";
-import PaymentPanel from "./Paymentpanel";
 import StudentFeesList from "./Studentfeeslist";
+import PaymentPanel from "./Paymentpanel";
+import MarkPaidModal from "./Markpaidmodal";
 
-const BACK_LINK =
-  "inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-violet-700";
-
-function BackLink() {
-  return (
-    <Link href="/dashboard/fees/arms" className={BACK_LINK}>
-      <ArrowLeft size={16} aria-hidden="true" />
-      All classes
-    </Link>
-  );
-}
-
-function ArmSkeleton() {
-  return (
-    <div className="animate-pulse space-y-4" aria-busy="true" aria-label="Loading class fees">
-      <div className="h-52 rounded-3xl bg-slate-200/70" />
-      <div className="grid gap-4 lg:grid-cols-3">
-        {[0, 1, 2].map((n) => (
-          <div key={n} className="h-44 rounded-2xl bg-slate-200/70" />
-        ))}
-      </div>
-      <div className="h-10 rounded-xl bg-slate-200/70" />
-      {[0, 1, 2].map((n) => (
-        <div key={n} className="h-32 rounded-2xl bg-slate-200/70 xl:h-14" />
-      ))}
-    </div>
-  );
-}
+type Panel =
+  | { kind: "pay" | "discount" | "waive"; student: ClassFeesStudent }
+  | { kind: "receipt"; paymentId: string }
+  | { kind: "mark-paid"; students: ClassFeesStudent[] };
 
 export default function ArmFees({ armId }: { armId: string }) {
-  const { data, isPending, isError, error, refetch } = useArmFees(armId);
+  const fees = useClassFees(armId);
+  const api = useFeesApi();
+  const resync = useResyncBills();
+  const invoices = useInvoicePrinter();
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const data = fees.data?.data;
+  const title = data ? `${data.arm.level} ${data.arm.name}` : "Class fees";
 
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [openStudentId, setOpenStudentId] = useState<string | null>(null);
-  // Set while the confirmation is open: who would be marked, and how many ticked students are left out.
-  const [markRequest, setMarkRequest] = useState<{
-    ids: string[];
-    skipped: number;
-  } | null>(null);
-
-  if (isPending) {
-    return (
-      <div className="space-y-6">
-        <BackLink />
-        <ArmSkeleton />
-      </div>
-    );
+  function downloadBills() {
+    if (!data) return;
+    api
+      .downloadCsv(
+        "bill/list/",
+        { "arm-id": armId, "term-id": data.term.id, ordering: "name" },
+        `bills-${title}.csv`,
+      )
+      .catch((failure: Error) => toast.error(failure.message));
   }
 
-  if (isError) {
-    return (
-      <div className="space-y-6">
-        <BackLink />
-        <div className="rounded-2xl border border-rose-100 bg-rose-50 p-6 text-center">
-          <p className="text-sm font-semibold text-rose-700">
-            We could not load this class.
-          </p>
-          <p className="mt-1 text-xs text-rose-600">{error.message}</p>
-          <button
-            type="button"
-            onClick={() => refetch()}
-            className="mt-4 cursor-pointer rounded-full bg-rose-600 px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
-          >
-            Try again
-          </button>
-        </div>
-      </div>
+  function resyncBills() {
+    resync.mutate(
+      { arm: armId },
+      {
+        onSuccess: (response) => {
+          const report = response.data;
+          const changed =
+            report.bills_created +
+            report.items_added +
+            report.items_updated +
+            report.items_ended +
+            report.items_removed +
+            report.items_restored;
+          toast.success(
+            changed === 0
+              ? "Bills were already in step with the fees."
+              : `Bills updated: ${report.items_added} fees added, ${report.items_ended + report.items_removed} removed or ended.`,
+          );
+        },
+        onError: (failure) => toast.error(failure.message),
+      },
     );
   }
-
-  const openStudent = data.students.find((s) => s.id === openStudentId);
-  const studentsToMark = markRequest
-    ? data.students.filter((s) => markRequest.ids.includes(s.id))
-    : [];
 
   return (
-    <div className="space-y-6">
-      <BackLink />
-      <ArmSummary detail={data} />
+    <FeesLayout
+      title={title}
+      description={data ? `${data.term.name} ${data.term.session}` : undefined}
+      actions={
+        data && (
+          <>
+            <FeesButton
+              onClick={() =>
+                invoices.printInvoices({
+                  "arm-id": armId,
+                  "term-id": data.term.id,
+                })
+              }
+              disabled={invoices.loading}
+            >
+              <Printer size={14} /> Print invoices
+            </FeesButton>
+            <FeesButton onClick={downloadBills}>
+              <Download size={14} /> CSV
+            </FeesButton>
+            <FeesButton onClick={resyncBills} disabled={resync.isPending}>
+              <RefreshCw size={14} /> Resync bills
+            </FeesButton>
+          </>
+        )
+      }
+    >
+      {fees.isPending ? (
+        <LoadingBlock />
+      ) : fees.isError ? (
+        <LoadError error={fees.error} onRetry={() => fees.refetch()} />
+      ) : (
+        <>
+          <ArmSummary data={fees.data.data} />
+          <StudentFeesList
+            data={fees.data.data}
+            onPay={(student) => setPanel({ kind: "pay", student })}
+            onDiscount={(student) => setPanel({ kind: "discount", student })}
+            onWaive={(student) => setPanel({ kind: "waive", student })}
+            onReceipt={(paymentId) => setPanel({ kind: "receipt", paymentId })}
+            onMarkPaid={(students) => setPanel({ kind: "mark-paid", students })}
+            onInvoice={(student) =>
+              invoices.printInvoices({
+                "student-id": student.id,
+                "term-id": fees.data.data.term.id,
+              })
+            }
+          />
+        </>
+      )}
 
-      <StudentFeesList
-        students={data.students}
-        selected={selected}
-        onSelectedChange={setSelected}
-        onOpenStudent={setOpenStudentId}
-        onMarkPaid={(ids, skipped) => setMarkRequest({ ids, skipped })}
-      />
-
-      {openStudent && (
+      {data && panel?.kind === "pay" && (
         <PaymentPanel
-          armId={armId}
-          student={openStudent}
-          onClose={() => setOpenStudentId(null)}
+          student={panel.student}
+          term={data.term}
+          currency={data.currency}
+          onClose={() => setPanel(null)}
         />
       )}
-
-      {markRequest && (
+      {data && panel?.kind === "discount" && (
+        <DiscountPanel
+          student={panel.student}
+          items={panel.student.items}
+          currency={data.currency}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {data && panel?.kind === "waive" && panel.student.bill_id && (
+        <WaiverPanel
+          student={panel.student}
+          billId={panel.student.bill_id}
+          termLabel={`${data.term.name} ${data.term.session}`}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel?.kind === "receipt" && (
+        <ReceiptPanel
+          paymentId={panel.paymentId}
+          allowVoid
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {data && panel?.kind === "mark-paid" && (
         <MarkPaidModal
-          armId={armId}
-          armName={data.arm.name}
-          students={studentsToMark}
-          skipped={markRequest.skipped}
-          onClose={() => setMarkRequest(null)}
-          onDone={() => {
-            setMarkRequest(null);
-            setSelected(new Set());
-          }}
+          students={panel.students}
+          currency={data.currency}
+          onClose={() => setPanel(null)}
         />
       )}
-    </div>
+      {invoices.target}
+    </FeesLayout>
   );
 }
