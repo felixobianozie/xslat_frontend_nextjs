@@ -32,6 +32,7 @@ export interface SchoolSettingsData {
   require_psychomotor_for_arm_broadsheet_submission: boolean;
   require_affective_for_arm_broadsheet_submission: boolean;
   require_all_arms_approved_for_publish: boolean;
+  restrict_results_for_unpaid_fees: boolean;
   created_on: string | null;
   modified_on: string | null;
 }

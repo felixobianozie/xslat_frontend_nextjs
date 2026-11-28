@@ -93,3 +93,18 @@ interface FeesOverviewData {
   term: FeesTerm;
   arms: ArmFeesSummary[];
 }
+
+// ── fees/arm/ (live API) ─────────────────────────────────────────────────────
+// The fields of the class-fees response read by the class members tab.
+
+/** A student's standing on fees for the arm's term, counting arrears. */
+interface ClassFeeStatusStudent {
+  id: string;
+  status: "cleared" | "partial" | "owing";
+  /** Null when the student has no bill for the term (no fees apply). */
+  bill_id: string | null;
+}
+
+interface ClassFeesResponse {
+  students: ClassFeeStatusStudent[];
+}

@@ -31,10 +31,21 @@
 //    from the row action menu via ClassMemberRemoveFromArmDialog.
 //  - The arm's subjects (useArmSubjects, shared with the Subjects tab) supply
 //    each student's subject exclusions.
+//  - GET fees/arm/ (useArmFeeStatuses) supplies each student's fees status.
+//
+// Fees status:
+//  - Desktop has a Fees column after Gender, and mobile cards add it to the
+//    line after gender: the student's standing for the arm's term (cleared,
+//    part-paid or owing, counting arrears), or "No fees" when no fees apply.
+//  - Staff without fee access see "—" with a tooltip saying fee status is
+//    not available to them; no error is shown. "—" also shows while the
+//    statuses load or if they could not be loaded. Mobile cards show nothing
+//    in those cases.
+//  - The printed roster has no fees status.
 //
 // Subject exclusions:
-//  - Desktop has an Exclusions column after Gender, and mobile cards add it
-//    to the line after gender: a book-minus icon and the number of subjects
+//  - Desktop has an Exclusions column after Fees, and mobile cards add it
+//    to the line after the fees status: a book-minus icon and the number of subjects
 //    the student is excluded from. Hovering on desktop lists the subjects;
 //    the Edit Subjects panel changes them.
 //  - The printed roster has an "Excl." column listing subject abbreviations.
@@ -69,6 +80,11 @@ import EmptyState from "../../components/Emptystate";
 import TableLoader from "../../components/Tableloader";
 import { useArmDetails } from "../context/Armdetailsprovider";
 import { useArmSubjects } from "../hooks/Usearmsubjects";
+import {
+  useArmFeeStatuses,
+  type ArmFeeStatuses,
+} from "../hooks/Usearmfeestatuses";
+import FeesStatusPill from "../../fees/components/Feesstatuspill";
 import ClassMemberActionMenu from "./Classmemberactionmenu";
 import ClassMemberRemoveFromArmDialog from "./Classmemberremovefromarmdialog";
 import AddClassMemberPanel from "./Addclassmemberpanel";
@@ -460,6 +476,7 @@ export default function ClassMembersTab() {
   // ── Subject exclusions per student ─────────────────────────────────────────
   const { data: armSubjectsData, isSuccess: exclusionsLoaded } =
     useArmSubjects();
+  const { data: feeStatuses, isError: feeStatusesFailed } = useArmFeeStatuses();
   const exclusionsByStudent = useMemo(() => {
     const byStudent = new Map<string, ArmSubject["definition"][]>();
     for (const subject of armSubjectsData?.data ?? []) {
@@ -772,6 +789,7 @@ export default function ClassMembersTab() {
                       <th className="px-5 py-3 font-semibold">Student</th>
                       <th className="px-5 py-3 font-semibold">Student ID</th>
                       <th className="px-5 py-3 font-semibold">Gender</th>
+                      <th className="px-5 py-3 font-semibold">Fees</th>
                       <th className="px-5 py-3 font-semibold">Exclusions</th>
                       <th className="px-5 py-3 font-semibold w-24">Action</th>
                     </tr>
@@ -779,7 +797,7 @@ export default function ClassMembersTab() {
                   <tbody className="bg-white divide-y divide-slate-50">
                     {students.length === 0 ? (
                       <tr>
-                        <td colSpan={6}>
+                        <td colSpan={7}>
                           <EmptyState
                             variant={appliedSearch ? "search" : "generic"}
                             title={
@@ -821,6 +839,13 @@ export default function ClassMembersTab() {
                             {student.gender
                               ? (GENDER_LABELS[student.gender] ?? "—")
                               : "—"}
+                          </td>
+                          <td className="px-5">
+                            <StudentFeeStatus
+                              statuses={feeStatuses}
+                              failed={feeStatusesFailed}
+                              studentId={student.id}
+                            />
                           </td>
                           <td className="px-5">
                             {!exclusionsLoaded ? (
@@ -893,6 +918,18 @@ export default function ClassMembersTab() {
                             {student.gender && (
                               <span>{GENDER_LABELS[student.gender]}</span>
                             )}
+                            {feeStatuses &&
+                              !feeStatuses.denied &&
+                              feeStatuses.byStudent[student.id] && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <StudentFeeStatus
+                                    statuses={feeStatuses}
+                                    failed={false}
+                                    studentId={student.id}
+                                  />
+                                </>
+                              )}
                             {exclusionsByStudent.has(student.id) && (
                               <>
                                 <span aria-hidden="true">·</span>
@@ -1040,4 +1077,36 @@ function ExclusionCount({
       <span className="sr-only">{label}</span>
     </span>
   );
+}
+
+// ── Fees status ──────────────────────────────────────────────────────────────
+// The student's standing on fees for the arm's term, or a quiet "—" when the
+// statuses are loading, could not be loaded or are not available to this user.
+function StudentFeeStatus({
+  statuses,
+  failed,
+  studentId,
+}: {
+  statuses?: ArmFeeStatuses;
+  failed: boolean;
+  studentId: string;
+}) {
+  if (failed || !statuses || statuses.denied) {
+    const reason = failed
+      ? "Fee status could not be loaded."
+      : statuses?.denied
+        ? "Fee status is not available to you."
+        : undefined;
+    return (
+      <span className="text-slate-500" title={reason}>
+        —{reason && <span className="sr-only"> {reason}</span>}
+      </span>
+    );
+  }
+
+  const student = statuses.byStudent[studentId];
+  if (!student || !student.bill_id) {
+    return <span className="text-slate-500">No fees</span>;
+  }
+  return <FeesStatusPill status={student.status} />;
 }

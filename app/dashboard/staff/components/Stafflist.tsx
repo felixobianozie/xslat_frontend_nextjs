@@ -1104,6 +1104,12 @@ export default function StaffList({ initialData }: StaffListProps) {
                           >
                             {portfolio.academic ? "Academic" : "Non-Academic"}
                           </span>
+                          {/* Employment type; none set shows nothing */}
+                          {portfolio.employment !== "NON" && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold border border-slate-200 text-slate-600">
+                              {EMPLOYMENT_LABELS[portfolio.employment]}
+                            </span>
+                          )}
                           {/* Status badge */}
                           <StaffStatusBadge status={portfolio.status} />
                         </div>

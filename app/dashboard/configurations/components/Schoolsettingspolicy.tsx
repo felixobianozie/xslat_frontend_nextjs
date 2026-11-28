@@ -45,7 +45,8 @@ type SettingKey =
   | "require_prev_term_result_before_current"
   | "require_psychomotor_for_arm_broadsheet_submission"
   | "require_affective_for_arm_broadsheet_submission"
-  | "require_all_arms_approved_for_publish";
+  | "require_all_arms_approved_for_publish"
+  | "restrict_results_for_unpaid_fees";
 
 interface SettingGroup {
   title: string;
@@ -67,6 +68,12 @@ const SETTING_GROUPS: SettingGroup[] = [
         label: "Require the previous term's result first",
         description:
           "When on, the previous term's result must be accessed before the current term's result can be opened.",
+      },
+      {
+        key: "restrict_results_for_unpaid_fees",
+        label: "Withhold results while restrictive fees are unpaid",
+        description:
+          "When on, students and parents cannot view a term's result while a fee marked to withhold results is unpaid. Paying the fee, a restriction waiver or turning this off releases it. Staff screens are not affected. With 'Require the previous term's result first' also on, later results stay held back until the fees are settled.",
       },
     ],
   },
