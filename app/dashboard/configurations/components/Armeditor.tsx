@@ -355,7 +355,7 @@ function ArmForm({
           fieldMessage(serverErrors, "display_order") ??
           (state.order ? orderError : undefined)
         }
-        hint="Where this arm is listed within its level. Each arm of a level needs a different number."
+        hint="Where this arm is listed within its level. Arms are also matched between terms by this position, so changing it can move students into a different arm at the next rollover. Each arm of a level needs a different number."
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">

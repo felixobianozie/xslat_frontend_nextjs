@@ -84,6 +84,7 @@ export default function DiscountPanel({
       <SidePanel
         title="Discounts"
         subtitle={personName(student)}
+        placement="centre"
         onClose={onClose}
         footer={
           <>

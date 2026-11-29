@@ -3,31 +3,34 @@
 // ─────────────────────────────────────────
 // app/dashboard/fees/reports/components/Reports.tsx
 //
-// The fees reports, each printable and downloadable as CSV:
+// The fees reports, each with its own CSV download and Print button:
 //   - Cash book: what came in and went out over a day or range, by method
-//     and by staff member. "Close the day" compares the cash counted at the
-//     counter with the cash the system recorded.
+//     and by staff member, and every payment in it.
 //   - Outstanding: what a term's classes and fees still owe, and arrears by
 //     age.
 //   - Audit: discounts, refunds, waivers and voids, with who and why.
+// Students are named with their student ID and gender, so students with the
+// same name can be told apart. Print prints the tab on screen.
 // ─────────────────────────────────────────
 
 import { useState, type ReactNode } from "react";
 import { Download, Printer } from "lucide-react";
 import { toast } from "react-toastify";
 import { personName } from "@/lib/Personname";
+import { termDisplayName } from "@/lib/Termname";
 import FeesLayout, { FeesButton } from "../../components/Feeslayout";
 import { LoadError, LoadingBlock } from "../../components/Loadstate";
 import TermPicker from "../../components/Termpicker";
 import { INPUT_CLASSES } from "../../components/Sidepanel";
 import { useFeesPrint } from "../../components/Printdocs";
 import {
+  armCode,
   CATEGORY_LABELS,
   formatDate,
   formatMoney,
+  genderLabel,
   PAYMENT_METHOD_LABELS,
   todayIso,
-  toAmount,
 } from "../../fees";
 import {
   useAdjustments,
@@ -53,13 +56,8 @@ export default function Reports() {
 
   return (
     <FeesLayout
-      title="Reports"
+      title="Fees Reports"
       description="Takings, what is still owed and every adjustment."
-      actions={
-        <FeesButton onClick={() => print()}>
-          <Printer size={14} /> Print
-        </FeesButton>
-      }
     >
       <div role="tablist" className="flex flex-wrap gap-2">
         {TABS.map((item) => (
@@ -69,7 +67,7 @@ export default function Reports() {
             role="tab"
             aria-selected={tab === item.key}
             onClick={() => setTab(item.key)}
-            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+            className={`cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
               tab === item.key
                 ? "bg-slate-800 text-white"
                 : "bg-white text-slate-600 hover:bg-slate-100"
@@ -80,9 +78,9 @@ export default function Reports() {
         ))}
       </div>
       <div ref={ref}>
-        {tab === "cash" && <CashBook />}
-        {tab === "outstanding" && <Outstanding />}
-        {tab === "audit" && <Audit />}
+        {tab === "cash" && <CashBook onPrint={() => print()} />}
+        {tab === "outstanding" && <Outstanding onPrint={() => print()} />}
+        {tab === "audit" && <Audit onPrint={() => print()} />}
       </div>
     </FeesLayout>
   );
@@ -90,11 +88,10 @@ export default function Reports() {
 
 // ── Cash book ───────────────────────────────────────────────────────────────
 
-function CashBook() {
+function CashBook({ onPrint }: { onPrint: () => void }) {
   const api = useFeesApi();
   const [dateFrom, setDateFrom] = useState(todayIso);
   const [dateTo, setDateTo] = useState(todayIso);
-  const [counted, setCounted] = useState("");
   const report = useCollections(dateFrom, dateTo);
   const data = report.data?.data;
 
@@ -105,6 +102,7 @@ function CashBook() {
         dateTo={dateTo}
         onFrom={setDateFrom}
         onTo={setDateTo}
+        onPrint={onPrint}
         onCsv={() =>
           api
             .downloadCsv(
@@ -120,28 +118,14 @@ function CashBook() {
       ) : report.isError ? (
         <LoadError error={report.error} onRetry={() => report.refetch()} />
       ) : (
-        data && (
-          <CashBookBody data={data} counted={counted} onCounted={setCounted} />
-        )
+        data && <CashBookBody data={data} />
       )}
     </div>
   );
 }
 
-function CashBookBody({
-  data,
-  counted,
-  onCounted,
-}: {
-  data: CollectionsReport;
-  counted: string;
-  onCounted: (value: string) => void;
-}) {
+function CashBookBody({ data }: { data: CollectionsReport }) {
   const money = (value: Money | number) => formatMoney(value, data.currency);
-  const cash =
-    data.by_method.find((line) => line.method === "cash")?.amount ?? "0";
-  // The officer's count against the system's cash: the day's variance.
-  const difference = counted === "" ? null : Number(counted) - toAmount(cash);
 
   return (
     <div className="space-y-4">
@@ -173,71 +157,19 @@ function CashBookBody({
         </Card>
       </div>
 
-      <Card title="Close the day">
-        <p className="text-xs text-slate-500">
-          Count the cash in hand and enter it to compare with the {money(cash)}{" "}
-          of cash payments recorded.
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={counted}
-            onChange={(event) => onCounted(event.target.value)}
-            placeholder="Cash counted"
-            aria-label="Cash counted"
-            className={`${INPUT_CLASSES} max-w-48`}
-          />
-          {difference !== null && (
-            <p
-              className={`text-sm font-bold ${
-                difference === 0 ? "text-emerald-700" : "text-rose-700"
-              }`}
-            >
-              {difference === 0
-                ? "Balanced"
-                : difference > 0
-                  ? `${money(difference)} over`
-                  : `${money(-difference)} short`}
-            </p>
-          )}
-        </div>
-      </Card>
-
       <Card title="Payments">
-        {data.payments.length === 0 ? (
-          <p className="text-xs text-slate-400">No payments in this range.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-140 text-left text-xs">
-              <thead className="text-slate-400">
-                <tr>
-                  <th className="py-1 font-medium">Receipt</th>
-                  <th className="py-1 font-medium">Student</th>
-                  <th className="py-1 font-medium">Method</th>
-                  <th className="py-1 font-medium">Recorded by</th>
-                  <th className="py-1 text-right font-medium">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50 text-slate-700">
-                {data.payments.map((payment) => (
-                  <tr key={payment.id}>
-                    <td className="py-1.5">{payment.receipt_number}</td>
-                    <td className="py-1.5">{personName(payment.student)}</td>
-                    <td className="py-1.5">
-                      {PAYMENT_METHOD_LABELS[payment.method ?? payment.source]}
-                    </td>
-                    <td className="py-1.5">{payment.recorded_by ?? "—"}</td>
-                    <td className="py-1.5 text-right">
-                      {money(payment.amount)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <Table
+          head={["Receipt", "Student", "Method", "Recorded by", "Amount"]}
+          numeric={[4]}
+          empty="No payments in this range."
+          rows={data.payments.map((payment) => [
+            payment.receipt_number,
+            <StudentName key="student" student={payment.student} />,
+            PAYMENT_METHOD_LABELS[payment.method ?? payment.source],
+            payment.recorded_by ?? "—",
+            money(payment.amount),
+          ])}
+        />
       </Card>
     </div>
   );
@@ -245,7 +177,7 @@ function CashBookBody({
 
 // ── Outstanding ─────────────────────────────────────────────────────────────
 
-function Outstanding() {
+function Outstanding({ onPrint }: { onPrint: () => void }) {
   const api = useFeesApi();
   const [termId, setTermId] = useState<string | undefined>();
   const report = useOutstanding(termId);
@@ -263,14 +195,35 @@ function Outstanding() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <TermPicker onChange={(id) => setTermId(id)} />
-        <FeesButton onClick={() => csv("arms")}>
-          <Download size={14} /> CSV by class
-        </FeesButton>
-        <FeesButton onClick={() => csv("fees")}>
-          <Download size={14} /> CSV by fee
-        </FeesButton>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        {/* The shared picker stacks its two dropdowns and adds a bottom
+            margin; here they share one line and sit level with the buttons. */}
+        <div className="min-w-0 sm:flex-1 *:mb-0 *:flex-row">
+          <TermPicker onChange={(id) => setTermId(id)} />
+        </div>
+        <div className="grid grid-cols-3 gap-2 sm:flex">
+          {/* On a phone the labels shorten to fit a third of the line; the
+              download icon shows they are CSV. */}
+          <FeesButton onClick={() => csv("arms")}>
+            <Download size={14} />
+            <span>
+              <span className="sr-only sm:not-sr-only">CSV </span>
+              <span className="sm:hidden">By class</span>
+              <span className="hidden sm:inline">by class</span>
+            </span>
+          </FeesButton>
+          <FeesButton onClick={() => csv("fees")}>
+            <Download size={14} />
+            <span>
+              <span className="sr-only sm:not-sr-only">CSV </span>
+              <span className="sm:hidden">By fee</span>
+              <span className="hidden sm:inline">by fee</span>
+            </span>
+          </FeesButton>
+          <FeesButton onClick={onPrint}>
+            <Printer size={14} /> Print
+          </FeesButton>
+        </div>
       </div>
       {report.isPending ? (
         <LoadingBlock />
@@ -279,7 +232,7 @@ function Outstanding() {
       ) : (
         data && (
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Figure
                 label="Owed this term"
                 value={formatMoney(
@@ -302,8 +255,10 @@ function Outstanding() {
             <Card title="By class">
               <Table
                 head={["Class", "Students", "Charged", "Collected", "Owed"]}
+                numeric={[1, 2, 3, 4]}
+                empty="No classes this term."
                 rows={data.by_arm.map((row) => [
-                  row.arm ? `${row.arm.level} ${row.arm.name}` : "No class",
+                  row.arm ? armCode(row.arm) : "No class",
                   String(row.students),
                   formatMoney(row.charged, data.currency),
                   formatMoney(row.collected, data.currency),
@@ -321,6 +276,8 @@ function Outstanding() {
                   "Paid",
                   "Owed",
                 ]}
+                numeric={[2, 3, 4, 5]}
+                empty="No fees this term."
                 rows={data.by_fee.map((row) => [
                   row.fee,
                   CATEGORY_LABELS[row.category],
@@ -349,7 +306,11 @@ const VOID_LABELS: Record<AdjustmentsReport["voids"][number]["type"], string> =
     credit_transfer: "Credit move",
   };
 
-function Audit() {
+/** "First Term · 2026/2027" */
+const termWithSession = (term: string, session: string) =>
+  `${termDisplayName(term)} · ${session}`;
+
+function Audit({ onPrint }: { onPrint: () => void }) {
   const api = useFeesApi();
   const [dateFrom, setDateFrom] = useState(todayIso);
   const [dateTo, setDateTo] = useState(todayIso);
@@ -366,6 +327,7 @@ function Audit() {
         dateTo={dateTo}
         onFrom={setDateFrom}
         onTo={setDateTo}
+        onPrint={onPrint}
         onCsv={() =>
           api
             .downloadCsv(
@@ -386,10 +348,11 @@ function Audit() {
             <Card title="Discounts granted">
               <Table
                 head={["Date", "Student", "Fee", "Amount", "Reason", "By"]}
+                empty="Nothing in this range."
                 rows={data.discounts.map((row) => [
                   formatDate(row.on),
-                  personName(row.student),
-                  `${row.fee} (${row.term})${row.voided ? " · later voided" : ""}`,
+                  <StudentName key="student" student={row.student} />,
+                  `${row.fee} (${termWithSession(row.term, row.session)})${row.voided ? " · later voided" : ""}`,
                   money(row.amount),
                   row.reason,
                   row.granted_by,
@@ -399,9 +362,10 @@ function Audit() {
             <Card title="Refunds">
               <Table
                 head={["Date", "Student", "Amount", "Reason", "By"]}
+                empty="Nothing in this range."
                 rows={data.refunds.map((row) => [
                   formatDate(row.on),
-                  personName(row.student),
+                  <StudentName key="student" student={row.student} />,
                   `${money(row.amount)}${row.voided ? " · voided" : ""}`,
                   row.reason,
                   row.recorded_by ?? "—",
@@ -411,10 +375,11 @@ function Audit() {
             <Card title="Restriction waivers">
               <Table
                 head={["Date", "Student", "Term", "Reason", "Until", "By"]}
+                empty="Nothing in this range."
                 rows={data.waivers.map((row) => [
                   formatDate(row.on),
-                  personName(row.student),
-                  row.term,
+                  <StudentName key="student" student={row.student} />,
+                  termWithSession(row.term, row.session),
                   `${row.reason}${row.voided ? " · withdrawn" : ""}`,
                   row.expires_on
                     ? formatDate(row.expires_on)
@@ -426,6 +391,7 @@ function Audit() {
             <Card title="Voids">
               <Table
                 head={["Date", "What", "Amount", "Reason", "By"]}
+                empty="Nothing in this range."
                 rows={data.voids.map((row) => [
                   formatDate(row.on),
                   VOID_LABELS[row.type],
@@ -444,44 +410,70 @@ function Audit() {
 
 // ── Pieces ──────────────────────────────────────────────────────────────────
 
+/** "Ada Obi · ST/001 · Female", with the ID and gender lighter. */
+function StudentName({ student }: { student: FeesStudentBrief }) {
+  const details = [student.public_id, genderLabel(student.gender)].filter(
+    Boolean,
+  );
+  return (
+    <span>
+      {personName(student)}
+      {details.length > 0 && (
+        <span className="text-slate-400"> · {details.join(" · ")}</span>
+      )}
+    </span>
+  );
+}
+
 function DateRange({
   dateFrom,
   dateTo,
   onFrom,
   onTo,
   onCsv,
+  onPrint,
 }: {
   dateFrom: string;
   dateTo: string;
   onFrom: (value: string) => void;
   onTo: (value: string) => void;
   onCsv: () => void;
+  onPrint: () => void;
 }) {
+  // Dates on the left and buttons on the right, level with the date boxes.
+  // On a phone the dates share one line and the buttons share the next.
   return (
-    <div className="flex flex-wrap items-end gap-2">
-      <label className="space-y-1 text-xs font-semibold text-slate-500">
-        <span>From</span>
-        <input
-          type="date"
-          value={dateFrom}
-          max={dateTo}
-          onChange={(e) => onFrom(e.target.value)}
-          className={INPUT_CLASSES}
-        />
-      </label>
-      <label className="space-y-1 text-xs font-semibold text-slate-500">
-        <span>To</span>
-        <input
-          type="date"
-          value={dateTo}
-          min={dateFrom}
-          onChange={(e) => onTo(e.target.value)}
-          className={INPUT_CLASSES}
-        />
-      </label>
-      <FeesButton onClick={onCsv}>
-        <Download size={14} /> CSV
-      </FeesButton>
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <div className="grid grid-cols-2 gap-2 sm:flex">
+        <label className="space-y-1 text-xs font-semibold text-slate-500">
+          <span>From</span>
+          <input
+            type="date"
+            value={dateFrom}
+            max={dateTo}
+            onChange={(e) => onFrom(e.target.value)}
+            className={INPUT_CLASSES}
+          />
+        </label>
+        <label className="space-y-1 text-xs font-semibold text-slate-500">
+          <span>To</span>
+          <input
+            type="date"
+            value={dateTo}
+            min={dateFrom}
+            onChange={(e) => onTo(e.target.value)}
+            className={INPUT_CLASSES}
+          />
+        </label>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:flex">
+        <FeesButton onClick={onCsv}>
+          <Download size={14} /> CSV
+        </FeesButton>
+        <FeesButton onClick={onPrint}>
+          <Printer size={14} /> Print
+        </FeesButton>
+      </div>
     </div>
   );
 }
@@ -490,7 +482,9 @@ function Figure({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
       <p className="text-xs text-slate-400">{label}</p>
-      <p className="mt-1 truncate text-lg font-bold text-slate-800">{value}</p>
+      <p className="mt-1 wrap-break-word text-base font-bold tabular-nums text-slate-800 sm:text-lg">
+        {value}
+      </p>
     </div>
   );
 }
@@ -519,16 +513,29 @@ function Lines({ lines, empty }: { lines: [string, string][]; empty: string }) {
   );
 }
 
-function Table({ head, rows }: { head: string[]; rows: string[][] }) {
+/** A report table. `numeric` lists the columns aligned right (amounts). */
+function Table({
+  head,
+  rows,
+  empty,
+  numeric = [],
+}: {
+  head: string[];
+  rows: ReactNode[][];
+  empty: string;
+  numeric?: number[];
+}) {
   if (rows.length === 0)
-    return <p className="text-xs text-slate-400">Nothing in this range.</p>;
+    return <p className="text-xs text-slate-400">{empty}</p>;
+  const align = (index: number) =>
+    numeric.includes(index) ? "text-right" : "";
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-140 text-left text-xs">
         <thead className="text-slate-400">
           <tr>
-            {head.map((cell) => (
-              <th key={cell} className="py-1 font-medium">
+            {head.map((cell, index) => (
+              <th key={cell} className={`py-1 font-medium ${align(index)}`}>
                 {cell}
               </th>
             ))}
@@ -538,7 +545,7 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
           {rows.map((row, index) => (
             <tr key={index}>
               {row.map((cell, cellIndex) => (
-                <td key={cellIndex} className="py-1.5">
+                <td key={cellIndex} className={`py-1.5 ${align(cellIndex)}`}>
                   {cell}
                 </td>
               ))}

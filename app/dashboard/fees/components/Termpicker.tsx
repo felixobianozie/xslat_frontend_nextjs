@@ -4,9 +4,10 @@
 // app/dashboard/fees/components/Termpicker.tsx
 //
 // Chooses the term a fees page shows, with the broadsheet's session and term
-// dropdowns. It starts on the school's current term. `onChange` receives the
-// chosen term's id and whether it is the current term (a past term's charges
-// can no longer change).
+// dropdowns. It starts on `initialTermId` when given (e.g. a term passed in a
+// link) or else on the school's current term. `onChange` receives the chosen
+// term's id and whether it is the current term (a past term's charges can no
+// longer change).
 // ─────────────────────────────────────────
 
 import { useState } from "react";
@@ -21,9 +22,14 @@ const SCHOOL_ID = process.env.NEXT_PUBLIC_SCHOOL_ID ?? "";
 
 interface TermPickerProps {
   onChange: (termId: string, isCurrent: boolean) => void;
+  /** The term to start on instead of the current term. */
+  initialTermId?: string;
 }
 
-export default function TermPicker({ onChange }: TermPickerProps) {
+export default function TermPicker({
+  onChange,
+  initialTermId,
+}: TermPickerProps) {
   const { clientAuthFetch } = useClientAuthFetch();
   const { currentTerm } = useCurrentTerm();
   const [picked, setPicked] = useState<{
@@ -46,8 +52,18 @@ export default function TermPicker({ onChange }: TermPickerProps) {
 
   if (!currentTerm) return null;
 
-  const selectedSessionId = picked?.sessionId ?? currentTerm.session.id;
-  const selectedTermId = picked?.termId ?? currentTerm.id;
+  // A starting term is shown under its own session once the sessions load.
+  const startSessionId = initialTermId
+    ? sessions.data?.data.find((session) =>
+        session.terms.some((term) => term.id === initialTermId),
+      )?.id
+    : undefined;
+  const selectedSessionId =
+    picked?.sessionId ?? startSessionId ?? currentTerm.session.id;
+  const selectedTermId =
+    picked?.termId ??
+    (startSessionId ? initialTermId : undefined) ??
+    currentTerm.id;
 
   return (
     <SessionTermFilterBar

@@ -6,6 +6,7 @@
 // ─────────────────────────────────────────
 
 import { Lock } from "lucide-react";
+import { termDisplayName } from "@/lib/Termname";
 import {
   BOARDING_SCOPE_LABELS,
   CATEGORY_LABELS,
@@ -40,7 +41,8 @@ export default function ArmSummary({ data }: { data: ClassFeesResponse }) {
         className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm lg:col-span-2"
       >
         <h2 className="text-xs font-semibold text-slate-500">
-          Fees this term ({data.term.name} {data.term.session})
+          Fees this term ({termDisplayName(data.term.name)} ·{" "}
+          {data.term.session})
         </h2>
         {data.schedule.length === 0 ? (
           <p className="mt-2 text-xs text-slate-400">

@@ -9,28 +9,76 @@
 // (subject to the school's setting and any waiver). A row opens to show the
 // fee lines, arrears, recent payments and the actions for that student.
 // Students can be selected for Mark as paid.
+//
+// Search, filters and sorting work as on the student management page: the
+// search runs when its button (or Enter) is pressed; the filters (standing,
+// boarders or day students) are ticked as a draft and applied together with
+// Apply; sorting applies as soon as it is picked.
 // ─────────────────────────────────────────
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ChevronDown, Lock, Search } from "lucide-react";
+import {
+  ArrowUpDown,
+  Check,
+  ChevronDown,
+  Lock,
+  Printer,
+  Search,
+  X,
+} from "lucide-react";
 import EmptyState from "@/app/dashboard/components/Emptystate";
+import DropdownPanel from "@/app/dashboard/components/Dropdownpanel";
+import FilterPanel, {
+  type FilterGroupConfig,
+  type FilterValues,
+} from "@/app/dashboard/components/Filterpanel";
 import { personName } from "@/lib/Personname";
+import { termDisplayName } from "@/lib/Termname";
 import FeesStatusPill from "../../components/Feesstatuspill";
 import StudentAvatar from "../../components/Studentavatar";
+import VoidPaymentButton from "../../components/Voidpaymentbutton";
 import { FeesButton } from "../../components/Feeslayout";
 import {
   formatDate,
   formatMoney,
+  genderLabel,
   isPositive,
   paymentMethodLabel,
   studentMatches,
   toAmount,
 } from "../../fees";
 
-type StandingFilter = "" | FeeStanding;
-type TypeFilter = "" | "boarder" | "day";
 type Sort = "owed" | "name";
+
+const SORT_OPTIONS: { value: Sort; label: string }[] = [
+  { value: "owed", label: "Most owed first" },
+  { value: "name", label: "Name (A–Z)" },
+];
+
+const FILTER_GROUPS: FilterGroupConfig[] = [
+  {
+    key: "standing",
+    title: "Standing",
+    mode: "multi",
+    options: [
+      { label: "Owing", value: "owing" },
+      { label: "Part-paid", value: "partial" },
+      { label: "Cleared", value: "cleared" },
+    ],
+  },
+  {
+    key: "type",
+    title: "Students",
+    mode: "single",
+    options: [
+      { label: "Boarders", value: "boarder" },
+      { label: "Day students", value: "day" },
+    ],
+  },
+];
+
+const NO_FILTERS: FilterValues = { standing: [], type: [] };
 
 interface StudentFeesListProps {
   data: ClassFeesResponse;
@@ -61,18 +109,22 @@ export default function StudentFeesList({
 }: StudentFeesListProps) {
   const { currency } = data;
   const money = (value: Money) => formatMoney(value, currency);
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [standing, setStanding] = useState<StandingFilter>("");
-  const [type, setType] = useState<TypeFilter>("");
+  const [filters, setFilters] = useState<FilterValues>(NO_FILTERS);
   const [sort, setSort] = useState<Sort>("owed");
+  const [sortOpen, setSortOpen] = useState(false);
+  const sortTriggerRef = useRef<HTMLButtonElement>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const students = useMemo(() => {
+    const standing = filters.standing ?? [];
+    const type = filters.type?.[0];
     const shown = data.students.filter(
       (student) =>
         studentMatches(student, search) &&
-        (!standing || student.status === standing) &&
+        (standing.length === 0 || standing.includes(student.status)) &&
         (!type || (type === "boarder") === student.boarder),
     );
     return shown.sort((a, b) =>
@@ -82,7 +134,12 @@ export default function StudentFeesList({
           toAmount(b.totals.arrears) -
           (toAmount(a.totals.owed) + toAmount(a.totals.arrears)),
     );
-  }, [data.students, search, standing, type, sort]);
+  }, [data.students, search, filters, sort]);
+
+  function handleSearch(event: FormEvent) {
+    event.preventDefault();
+    setSearch(searchInput.trim());
+  }
 
   function toggle(id: string) {
     setSelected((current) => {
@@ -98,79 +155,151 @@ export default function StudentFeesList({
 
   return (
     <section aria-label="Students" className="space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <label className="relative w-full sm:max-w-xs">
-          <span className="sr-only">Search students</span>
-          <Search
-            size={14}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+      {/* pt-2 leaves room for the filter's reset badge on the button corner. */}
+      <div className="flex flex-col gap-2 pt-2 lg:flex-row">
+        <form
+          onSubmit={handleSearch}
+          role="search"
+          aria-label="Search students"
+          className="flex min-w-0 flex-1 gap-2"
+        >
+          <div className="relative min-w-0 flex-1">
+            <Search
+              size={13}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Search name or student ID…"
+              aria-label="Search students by name or ID"
+              className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-8 pr-8 text-xs text-black placeholder:text-slate-400 transition-all focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-100"
+            />
+            {(searchInput || search) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchInput("");
+                  setSearch("");
+                }}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-slate-400 transition-colors hover:text-slate-700"
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+          <button
+            type="submit"
+            disabled={searchInput.trim() === search}
+            aria-label="Search"
+            title="Search"
+            className="flex cursor-pointer items-center justify-center rounded-xl bg-violet-600 px-3 py-2 text-xs text-white shadow-sm shadow-violet-200 transition-colors hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Search size={14} />
+          </button>
+        </form>
+
+        <div className="flex justify-end gap-2">
+          <FilterPanel
+            groups={FILTER_GROUPS}
+            applied={filters}
+            onApply={setFilters}
+            onReset={() => setFilters(NO_FILTERS)}
           />
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by name or student ID"
-            className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs focus:border-violet-400 focus:outline-none"
-          />
-        </label>
-        <Choice
-          label="Standing"
-          value={standing}
-          onChange={(value) => setStanding(value as StandingFilter)}
-          options={[
-            ["", "All"],
-            ["owing", "Owing"],
-            ["partial", "Part-paid"],
-            ["cleared", "Cleared"],
-          ]}
-        />
-        <Choice
-          label="Students"
-          value={type}
-          onChange={(value) => setType(value as TypeFilter)}
-          options={[
-            ["", "All"],
-            ["boarder", "Boarders"],
-            ["day", "Day"],
-          ]}
-        />
-        <Choice
-          label="Sort"
-          value={sort}
-          onChange={(value) => setSort(value as Sort)}
-          options={[
-            ["owed", "Most owed"],
-            ["name", "Name"],
-          ]}
-        />
+          <div className="relative">
+            <button
+              ref={sortTriggerRef}
+              type="button"
+              onClick={() => setSortOpen((open) => !open)}
+              aria-haspopup="menu"
+              aria-expanded={sortOpen}
+              className={`flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                sort !== "owed"
+                  ? "border-violet-400 bg-violet-50 text-violet-700"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-violet-300"
+              }`}
+            >
+              <ArrowUpDown size={12} />
+              <span className="hidden sm:inline">
+                {SORT_OPTIONS.find((option) => option.value === sort)?.label}
+              </span>
+              <span className="sm:hidden">Sort</span>
+            </button>
+            <DropdownPanel
+              open={sortOpen}
+              onClose={() => setSortOpen(false)}
+              anchorRef={sortTriggerRef}
+              width={208}
+              align="right"
+              label="Sort students"
+            >
+              <div className="py-1">
+                {SORT_OPTIONS.map((option) => {
+                  const active = sort === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setSort(option.value);
+                        setSortOpen(false);
+                      }}
+                      className={`flex w-full cursor-pointer items-center justify-between px-4 py-2 text-left text-xs transition-colors ${
+                        active
+                          ? "bg-violet-50 font-semibold text-violet-700"
+                          : "text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      <span>{option.label}</span>
+                      {active && <Check size={12} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </DropdownPanel>
+          </div>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-        <span>
+      {/* The count, then the selection buttons: on the right on wider
+          screens, sharing one line beneath the count on a phone. Each is
+          greyed out and inactive when it does not apply. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <span className="text-xs text-slate-500">
           {students.length} shown · {selected.size} selected
         </span>
-        <button
-          type="button"
-          className="font-semibold text-violet-600 hover:text-violet-700"
-          onClick={() =>
-            setSelected(new Set(owing.map((student) => student.id)))
-          }
-        >
-          Select everyone who owes
-        </button>
-        {selected.size > 0 && (
-          <>
-            <button
-              type="button"
-              className="font-semibold text-slate-500 hover:text-slate-700"
-              onClick={() => setSelected(new Set())}
-            >
-              Clear selection
-            </button>
-            <FeesButton tone="primary" onClick={() => onMarkPaid(chosen)}>
-              Mark {selected.size} as paid
-            </FeesButton>
-          </>
-        )}
+        <div className="grid grid-cols-3 gap-2 sm:flex">
+          <FeesButton
+            tight
+            onClick={() =>
+              setSelected(new Set(owing.map((student) => student.id)))
+            }
+            disabled={
+              owing.length === 0 ||
+              owing.every((student) => selected.has(student.id))
+            }
+          >
+            Select debtors
+          </FeesButton>
+          <FeesButton
+            tight
+            onClick={() => setSelected(new Set())}
+            disabled={selected.size === 0}
+          >
+            Clear selection
+          </FeesButton>
+          <FeesButton
+            tight
+            tone="primary"
+            onClick={() => onMarkPaid(chosen)}
+            disabled={selected.size === 0}
+          >
+            Mark as paid
+          </FeesButton>
+        </div>
       </div>
 
       {students.length === 0 ? (
@@ -182,7 +311,7 @@ export default function StudentFeesList({
             return (
               <li
                 key={student.id}
-                className="rounded-2xl border border-slate-100 bg-white shadow-sm"
+                className="relative rounded-2xl border border-slate-100 bg-white shadow-sm"
               >
                 <div className="flex items-center gap-3 px-3 py-3 sm:px-4">
                   <input
@@ -210,6 +339,12 @@ export default function StudentFeesList({
                         <span className="font-mono">{student.public_id}</span>
                         <span aria-hidden="true">·</span>
                         <span>{student.boarder ? "Boarder" : "Day"}</span>
+                        {genderLabel(student.gender) && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>{genderLabel(student.gender)}</span>
+                          </>
+                        )}
                         <FeesStatusPill status={student.status} />
                         {hasUnpaidRestrictiveFee(student) && (
                           <span
@@ -323,21 +458,21 @@ function StudentDetail({
           No fees apply to this student this term.
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-xl border border-slate-100">
           <table className="w-full min-w-120 text-left text-xs">
-            <thead className="text-slate-400">
+            <thead className="border-b border-slate-100 bg-slate-50 text-[11px] uppercase tracking-wide text-slate-400">
               <tr>
-                <th className="py-1 font-medium">Fee</th>
-                <th className="py-1 text-right font-medium">Amount</th>
-                <th className="py-1 text-right font-medium">Discount</th>
-                <th className="py-1 text-right font-medium">Paid</th>
-                <th className="py-1 text-right font-medium">Owed</th>
+                <th className="px-3 py-2 font-semibold">Fee</th>
+                <th className="px-3 py-2 text-right font-semibold">Amount</th>
+                <th className="px-3 py-2 text-right font-semibold">Discount</th>
+                <th className="px-3 py-2 text-right font-semibold">Paid</th>
+                <th className="px-3 py-2 text-right font-semibold">Owed</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-50 text-slate-700">
+            <tbody className="divide-y divide-slate-100 text-slate-700">
               {student.items.map((item) => (
-                <tr key={item.id}>
-                  <td className="py-1.5">
+                <tr key={item.id} className="even:bg-slate-50/70">
+                  <td className="px-3 py-2">
                     {item.fee.name}
                     {item.ended_on && (
                       <span className="ml-1 text-slate-400">
@@ -345,15 +480,19 @@ function StudentDetail({
                       </span>
                     )}
                   </td>
-                  <td className="py-1.5 text-right">{money(item.amount)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {money(item.amount)}
+                  </td>
                   <td
-                    className="py-1.5 text-right"
+                    className="px-3 py-2 text-right tabular-nums"
                     title={item.discount?.reason}
                   >
-                    {item.discount ? money(item.discount.amount) : "—"}
+                    {money(item.discount?.amount ?? "0")}
                   </td>
-                  <td className="py-1.5 text-right">{money(item.paid)}</td>
-                  <td className="py-1.5 text-right font-semibold">
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {money(item.paid)}
+                  </td>
+                  <td className="px-3 py-2 text-right font-semibold tabular-nums">
                     {money(item.owed)}
                   </td>
                 </tr>
@@ -370,7 +509,7 @@ function StudentDetail({
             {student.arrears.map((arrear) => (
               <li key={arrear.bill_id} className="flex justify-between py-1">
                 <span className="text-slate-600">
-                  {arrear.term.name} {arrear.term.session}
+                  {termDisplayName(arrear.term.name)} · {arrear.term.session}
                 </span>
                 <span className="font-semibold text-amber-700">
                   {money(arrear.owed)}
@@ -405,13 +544,23 @@ function StudentDetail({
                   {paymentMethodLabel(payment.method, payment.source)} ·{" "}
                   {money(payment.amount)}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onReceipt(payment.id)}
-                  className="shrink-0 font-semibold text-violet-600 hover:text-violet-700"
-                >
-                  {payment.receipt_number}
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onReceipt(payment.id)}
+                    title="Preview and print the receipt"
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-semibold text-violet-600 hover:text-violet-700"
+                  >
+                    <Printer size={12} aria-hidden="true" />
+                    {payment.receipt_number}
+                  </button>
+                  {!payment.voided && (
+                    <VoidPaymentButton
+                      paymentId={payment.id}
+                      receiptNumber={payment.receipt_number}
+                    />
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -426,34 +575,5 @@ function StudentDetail({
         )}
       </div>
     </div>
-  );
-}
-
-function Choice({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: [string, string][];
-}) {
-  return (
-    <label className="flex items-center gap-2 text-xs text-slate-500">
-      {label}
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-violet-400 focus:outline-none"
-      >
-        {options.map(([optionValue, optionLabel]) => (
-          <option key={optionValue} value={optionValue}>
-            {optionLabel}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }

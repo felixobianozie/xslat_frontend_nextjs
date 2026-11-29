@@ -22,6 +22,7 @@ import {
   toAmount,
 } from "../../fees";
 import { useRecordRefund } from "../../hooks/Usefees";
+import { termDisplayName } from "@/lib/Termname";
 
 interface RefundPanelProps {
   bills: StatementBill[];
@@ -43,7 +44,7 @@ export default function RefundPanel({
       .map((bill) => ({
         value: `bill:${bill.id}`,
         available: bill.credit,
-        label: `${bill.term.name} ${bill.term.session} credit (${formatMoney(bill.credit, currency)})`,
+        label: `${termDisplayName(bill.term.name)}, ${bill.term.session} credit (${formatMoney(bill.credit, currency)})`,
       })),
     ...payments
       .filter((payment) => !payment.voided && toAmount(payment.unallocated) > 0)
@@ -83,6 +84,7 @@ export default function RefundPanel({
   return (
     <SidePanel
       title="Record a refund"
+      placement="centre"
       onClose={onClose}
       footer={
         <FeesButton

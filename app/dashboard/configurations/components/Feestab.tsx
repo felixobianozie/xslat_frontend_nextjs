@@ -24,14 +24,14 @@
 
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowDown, ArrowUp, Lock } from "lucide-react";
+import { ArrowDown, ArrowUp, Lock, Pencil, Trash2, X } from "lucide-react";
 import { toast } from "react-toastify";
 import SlidePanelLayout from "./Slidepanellayout";
 import { SettingsFooter, SettingsSection } from "./Settingslayout";
 import { ErrorNotice, ListToolbar } from "./Configui";
 import FeeEditor from "./Feeeditor";
 import FeeCopyPanel from "./Feecopypanel";
-import FeeActionMenu from "./Feeactionmenu";
+import RowActionMenu from "../../components/Rowactionmenu";
 import FeeDeleteDialog from "./Feedeletedialog";
 import { useCurrentTerm } from "../hooks/Usecurrentterm";
 import {
@@ -454,11 +454,23 @@ function TermFees({
               </p>
 
               <div className="shrink-0">
-                <FeeActionMenu
-                  feeId={fee.id}
-                  feeName={fee.name}
-                  onEdit={() => onEdit(fee)}
-                  onDelete={() => setDeleting(fee)}
+                <RowActionMenu
+                  id={fee.id}
+                  label={`Actions for ${fee.name}`}
+                  items={[
+                    {
+                      label: "Edit fee",
+                      icon: <Pencil size={13} />,
+                      onClick: () => onEdit(fee),
+                    },
+                    {
+                      label: "Delete fee",
+                      icon: <Trash2 size={13} />,
+                      onClick: () => setDeleting(fee),
+                      danger: true,
+                      divider: true,
+                    },
+                  ]}
                 />
               </div>
             </li>
@@ -486,37 +498,63 @@ function BillingResult({
   report: BillingReport;
   onDismiss: () => void;
 }) {
-  const parts = [
-    [report.bills_created, "new bills"],
-    [report.items_added, "fees added to bills"],
-    [report.items_updated, "fees updated"],
-    [report.items_restored, "fees restored"],
-    [report.items_ended + report.items_removed, "fees ended or removed"],
-    [report.bills_removed, "empty bills removed"],
-  ].filter(([count]) => Number(count) > 0);
+  // Each change with its singular and plural wording ("1 new bill").
+  const parts = (
+    [
+      [report.bills_created, "new bill", "new bills"],
+      [report.items_added, "fee added to bills", "fees added to bills"],
+      [report.items_updated, "fee updated", "fees updated"],
+      [report.items_restored, "fee restored", "fees restored"],
+      [
+        report.items_ended + report.items_removed,
+        "fee ended or removed",
+        "fees ended or removed",
+      ],
+      [report.bills_removed, "empty bill removed", "empty bills removed"],
+    ] as const
+  )
+    .filter(([count]) => count > 0)
+    .map(([count, one, many]) => `${count} ${count === 1 ? one : many}`);
 
   return (
-    <div className="mb-4 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
-      <div className="flex items-start justify-between gap-3">
-        <p className="font-semibold">
-          {parts.length === 0
-            ? "Every bill was already in step."
-            : `Billing: ${parts.map(([count, label]) => `${count} ${label}`).join(" · ")}`}
-        </p>
-        <button
-          type="button"
-          onClick={onDismiss}
-          className="cursor-pointer font-semibold"
-        >
-          Dismiss
-        </button>
-      </div>
+    <div
+      role="status"
+      className="relative mb-4 rounded-2xl border border-emerald-100 bg-emerald-50 py-3 pl-4 pr-10 text-xs text-emerald-900"
+    >
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss"
+        title="Dismiss"
+        className="absolute right-2 top-2 cursor-pointer rounded-lg p-1 text-emerald-700 transition-colors hover:bg-emerald-100 hover:text-emerald-900"
+      >
+        <X size={14} aria-hidden="true" />
+      </button>
+
+      {parts.length === 0 ? (
+        <p className="font-semibold">Every bill was already in step.</p>
+      ) : (
+        <>
+          <p className="font-semibold">Billing updated</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {parts.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </>
+      )}
+
       {report.discounts_capped.length > 0 && (
-        <ul className="mt-2 list-disc pl-5 text-amber-800">
-          {report.discounts_capped.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
+        <>
+          <p className="mt-2 font-semibold text-amber-800">
+            Discounts reduced to fit their fees
+          </p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-amber-800">
+            {report.discounts_capped.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );

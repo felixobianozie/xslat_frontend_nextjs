@@ -53,7 +53,10 @@ const navItems: NavItem[] = [
     label: "Fees",
     href: "/dashboard/fees/arms",
     icon: DollarSign,
-    activeWhenStartsWith: ["/dashboard/fees/arm"],
+    // Every page in the fees section (overview, class fees, Take payments,
+    // Debtors, Payments, Reports, a student's fees account) keeps Fees
+    // highlighted.
+    activeWhenStartsWith: ["/dashboard/fees"],
   },
   { label: "CBT", href: "/coming-soon", icon: MonitorCheck },
 ];

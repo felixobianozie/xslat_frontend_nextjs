@@ -14,6 +14,7 @@ import SidePanel, {
   PanelField,
 } from "../../components/Sidepanel";
 import { FeesButton } from "../../components/Feeslayout";
+import { termDisplayName } from "@/lib/Termname";
 import { formatMoney, toAmount } from "../../fees";
 import { useUpdatePayment } from "../../hooks/Usefees";
 
@@ -57,6 +58,7 @@ export default function AllocatePanel({
     <SidePanel
       title="Place unallocated money"
       subtitle={`${payment.receipt_number} · ${formatMoney(payment.unallocated, currency)} not yet on a fee`}
+      placement="centre"
       onClose={onClose}
       footer={
         <FeesButton
@@ -89,7 +91,8 @@ export default function AllocatePanel({
             >
               {owing.map((candidate) => (
                 <option key={candidate.id} value={candidate.id}>
-                  {candidate.term.name} {candidate.term.session} (
+                  {termDisplayName(candidate.term.name)},{" "}
+                  {candidate.term.session} (
                   {formatMoney(candidate.owed, currency)} owed)
                 </option>
               ))}

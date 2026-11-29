@@ -13,9 +13,14 @@
 //   - A single fee takes the amount given.
 // Anything not needed stays with the student as unallocated money, to be
 // placed later or refunded.
+//
+// With `offerPrint`, a second button records the payment and asks for the
+// receipt to be printed (onRecorded's `print` is true), so printing is a
+// choice rather than a step every payment has to go through.
 // ─────────────────────────────────────────
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { Printer } from "lucide-react";
 import {
   formatMoney,
   PAYMENT_METHOD_LABELS,
@@ -49,7 +54,7 @@ export function paymentTargets(
     if (Number(bill.owed) <= 0) continue;
     targets.push({
       value: `bill:${bill.id}`,
-      label: `${bill.label}: everything owed (${formatMoney(bill.owed, currency)})`,
+      label: `${bill.label}: Everything owed (${formatMoney(bill.owed, currency)})`,
     });
     for (const item of bill.items ?? []) {
       if (Number(item.owed) <= 0) continue;
@@ -68,7 +73,9 @@ interface PaymentFormProps {
   targets: PaymentTarget[];
   defaultTarget?: string;
   submitLabel?: string;
-  onRecorded: (payment: PaymentRecord) => void;
+  /** Adds a "Record and print" button beside the submit button. */
+  offerPrint?: boolean;
+  onRecorded: (payment: PaymentRecord, print: boolean) => void;
   onCancel?: () => void;
 }
 
@@ -78,6 +85,7 @@ export default function PaymentForm({
   targets,
   defaultTarget = "auto",
   submitLabel = "Record payment",
+  offerPrint = false,
   onRecorded,
   onCancel,
 }: PaymentFormProps) {
@@ -88,6 +96,16 @@ export default function PaymentForm({
   const [target, setTarget] = useState(defaultTarget);
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
+  // Which button sent the form, so the receipt prints only when asked. The
+  // ref is read when the form is sent (the click sets it just before); the
+  // state only drives the busy label. Enter counts as the plain button.
+  const printRef = useRef(false);
+  const [printAfter, setPrintAfter] = useState(false);
+
+  function choose(print: boolean) {
+    printRef.current = print;
+    setPrintAfter(print);
+  }
 
   const amountValue = Number(amount);
   const canSubmit = amount !== "" && amountValue > 0 && !record.isPending;
@@ -96,6 +114,8 @@ export default function PaymentForm({
     event.preventDefault();
     if (!canSubmit) return;
 
+    const print = printRef.current;
+    printRef.current = false;
     const [kind, id] = target.split(":");
     const allocations: PaymentAllocationInput[] | undefined =
       kind === "bill"
@@ -114,7 +134,7 @@ export default function PaymentForm({
         notes: notes.trim(),
         allocations,
       },
-      { onSuccess: (response) => onRecorded(response.data) },
+      { onSuccess: (response) => onRecorded(response.data, print) },
     );
   }
 
@@ -217,11 +237,27 @@ export default function PaymentForm({
         </p>
       )}
 
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         {onCancel && <FeesButton onClick={onCancel}>Cancel</FeesButton>}
-        <FeesButton type="submit" tone="primary" disabled={!canSubmit}>
-          {record.isPending ? "Recording…" : submitLabel}
+        <FeesButton
+          type="submit"
+          tone={offerPrint ? "plain" : "primary"}
+          disabled={!canSubmit}
+          onClick={() => choose(false)}
+        >
+          {record.isPending && !printAfter ? "Recording…" : submitLabel}
         </FeesButton>
+        {offerPrint && (
+          <FeesButton
+            type="submit"
+            tone="primary"
+            disabled={!canSubmit}
+            onClick={() => choose(true)}
+          >
+            <Printer size={14} />
+            {record.isPending && printAfter ? "Recording…" : "Record and print"}
+          </FeesButton>
+        )}
       </div>
     </form>
   );

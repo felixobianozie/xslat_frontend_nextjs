@@ -10,6 +10,7 @@
 
 import { toast } from "react-toastify";
 import { personName } from "@/lib/Personname";
+import { termDisplayName } from "@/lib/Termname";
 import SidePanel from "../../components/Sidepanel";
 import PaymentForm, { paymentTargets } from "../../components/Paymentform";
 import { formatMoney } from "../../fees";
@@ -33,7 +34,7 @@ export default function PaymentPanel({
         ? [
             {
               id: student.bill_id,
-              label: `${term.name} ${term.session}`,
+              label: `${termDisplayName(term.name)}, ${term.session}`,
               owed: student.totals.owed,
               items: student.items,
             },
@@ -41,7 +42,7 @@ export default function PaymentPanel({
         : []),
       ...student.arrears.map((arrear) => ({
         id: arrear.bill_id,
-        label: `Arrears: ${arrear.term.name} ${arrear.term.session}`,
+        label: `Arrears: ${termDisplayName(arrear.term.name)}, ${arrear.term.session}`,
         owed: arrear.owed,
       })),
     ],
@@ -52,6 +53,7 @@ export default function PaymentPanel({
     <SidePanel
       title="Record a payment"
       subtitle={`${personName(student)} · owes ${formatMoney(student.totals.owed, currency)} this term`}
+      placement="centre"
       onClose={onClose}
     >
       <PaymentForm

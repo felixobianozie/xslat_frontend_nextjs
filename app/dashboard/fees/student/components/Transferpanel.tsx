@@ -17,6 +17,7 @@ import SidePanel, {
 import { FeesButton } from "../../components/Feeslayout";
 import { formatMoney, toAmount } from "../../fees";
 import { useTransferCredit } from "../../hooks/Usefees";
+import { termDisplayName } from "@/lib/Termname";
 
 interface TransferPanelProps {
   bills: StatementBill[];
@@ -24,7 +25,8 @@ interface TransferPanelProps {
   onClose: () => void;
 }
 
-const label = (bill: StatementBill) => `${bill.term.name} ${bill.term.session}`;
+const label = (bill: StatementBill) =>
+  `${termDisplayName(bill.term.name)}, ${bill.term.session}`;
 
 export default function TransferPanel({
   bills,
@@ -70,6 +72,7 @@ export default function TransferPanel({
   return (
     <SidePanel
       title="Move credit"
+      placement="centre"
       onClose={onClose}
       footer={
         <FeesButton

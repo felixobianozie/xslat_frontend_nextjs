@@ -3,37 +3,29 @@
 // ─────────────────────────────────────────
 // app/dashboard/fees/components/Receiptpanel.tsx
 //
-// Shows one payment's receipt, prints it, and (where `allowVoid`) voids the
-// payment with a reason. A void the backend refuses (money from it has since
-// been moved or refunded) is explained in the dialog.
+// Shows one payment's receipt and prints it. Voiding is separate: the Void
+// button beside each receipt link (Voidpaymentbutton.tsx).
 // ─────────────────────────────────────────
 
-import { useState } from "react";
 import { Printer } from "lucide-react";
-import { toast } from "react-toastify";
 import { personName } from "@/lib/Personname";
 import { formatDate, formatMoney, paymentMethodLabel } from "../fees";
-import { useReceipt, useUpdatePayment } from "../hooks/Usefees";
+import { useReceipt } from "../hooks/Usefees";
 import SidePanel from "./Sidepanel";
 import { FeesButton } from "./Feeslayout";
 import { LoadError, LoadingBlock } from "./Loadstate";
 import { PrintTarget, ReceiptDocument, useFeesPrint } from "./Printdocs";
-import VoidDialog from "./Voiddialog";
 
 interface ReceiptPanelProps {
   paymentId: string;
-  allowVoid?: boolean;
   onClose: () => void;
 }
 
 export default function ReceiptPanel({
   paymentId,
-  allowVoid = false,
   onClose,
 }: ReceiptPanelProps) {
   const receipt = useReceipt(paymentId);
-  const update = useUpdatePayment();
-  const [voiding, setVoiding] = useState(false);
   const data = receipt.data?.data;
   const { ref, print } = useFeesPrint(() =>
     data ? `Receipt ${data.receipt_number}` : "Receipt",
@@ -44,15 +36,11 @@ export default function ReceiptPanel({
       <SidePanel
         title={data ? `Receipt ${data.receipt_number}` : "Receipt"}
         subtitle={data ? personName(data.student) : undefined}
+        placement="centre"
         onClose={onClose}
         footer={
           data && (
             <>
-              {allowVoid && !data.voided && (
-                <FeesButton tone="danger" onClick={() => setVoiding(true)}>
-                  Void payment
-                </FeesButton>
-              )}
               <FeesButton tone="primary" onClick={() => print()}>
                 <Printer size={14} /> Print receipt
               </FeesButton>
@@ -72,19 +60,6 @@ export default function ReceiptPanel({
         <PrintTarget printRef={ref}>
           <ReceiptDocument receipt={data} />
         </PrintTarget>
-      )}
-      {voiding && (
-        <VoidDialog
-          title="Void payment"
-          description="The payment stays in history but no longer counts. If money from it has since been moved or refunded, void that first."
-          confirmLabel="Void payment"
-          onClose={() => setVoiding(false)}
-          onConfirm={(reason) =>
-            update
-              .mutateAsync({ id: paymentId, void_reason: reason })
-              .then(() => toast.success("Payment voided."))
-          }
-        />
       )}
     </>
   );

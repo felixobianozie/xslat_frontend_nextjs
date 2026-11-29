@@ -12,21 +12,50 @@
 // orientation stay with the print dialog.
 // ─────────────────────────────────────────
 
-import { useRef, type ReactNode } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import { useReactToPrint } from "react-to-print";
 import { personName } from "@/lib/Personname";
-import { formatDate, formatMoney, paymentMethodLabel } from "../fees";
+import {
+  armCode,
+  formatDate,
+  formatMoney,
+  paymentMethodLabel,
+  toAmount,
+} from "../fees";
+import {
+  balanceWords,
+  describeEntry,
+  openingDate,
+  STATEMENT_KEY,
+  termWithSession,
+} from "../statement";
 
 const FEES_PRINT_STYLE = `
   @page { size: auto; margin: 14mm 12mm; }
 `;
 
-/** A hidden print target and the function that prints it. */
+/**
+ * A hidden print target and the function that prints it. `print` stays the
+ * same function between renders: react-to-print makes a new one whenever an
+ * option changes identity, so the title is read through a ref instead of
+ * being passed as a new function each render.
+ */
 export function useFeesPrint(documentTitle: () => string) {
   const ref = useRef<HTMLDivElement>(null);
+  const titleRef = useRef(documentTitle);
+  useEffect(() => {
+    titleRef.current = documentTitle;
+  });
+  const stableTitle = useCallback(() => titleRef.current(), []);
   const print = useReactToPrint({
     contentRef: ref,
-    documentTitle,
+    documentTitle: stableTitle,
     pageStyle: FEES_PRINT_STYLE,
   });
   return { ref, print };
@@ -85,7 +114,7 @@ function StudentLines({
       </p>
       {arm && (
         <p>
-          <span className="font-semibold">Class:</span> {arm.level} {arm.name}
+          <span className="font-semibold">Class:</span> {armCode(arm)}
         </p>
       )}
     </div>
@@ -190,7 +219,7 @@ export function InvoiceDocuments({ invoices }: { invoices: FeeInvoices }) {
         <div key={invoice.bill_id} className="break-after-page">
           <SchoolHeading
             school={invoices.school}
-            title={`FEE INVOICE: ${invoices.term.name} ${invoices.term.session}`}
+            title={`FEE INVOICE: ${termWithSession(invoices.term)}`}
           />
           <p className="mb-2">Issued: {formatDate(invoices.issued_on)}</p>
           <StudentLines student={invoice.student} arm={invoice.arm} />
@@ -233,7 +262,7 @@ export function InvoiceDocuments({ invoices }: { invoices: FeeInvoices }) {
           {invoice.arrears.map((arrear) => (
             <Row
               key={arrear.bill_id}
-              label={`Arrears: ${arrear.term.name} ${arrear.term.session}`}
+              label={`Arrears: ${termWithSession(arrear.term)}`}
               value={formatMoney(arrear.owed, currency)}
             />
           ))}
@@ -264,59 +293,120 @@ export function InvoiceDocuments({ invoices }: { invoices: FeeInvoices }) {
 
 // ── Statement ───────────────────────────────────────────────────────────────
 
+/** The student fees account statement, worded like the account page's
+ * history (see statement.ts): what each entry is, what it added to or took
+ * off what is owed, and where the account stood afterwards. Each school
+ * charge lists the term's fees beneath it. */
 export function StatementDocument({ statement }: { statement: FeeStatement }) {
   const currency = statement.school.currency;
+  const money = (value: Money) => formatMoney(value, currency);
+  const billsById = new Map(statement.bills.map((bill) => [bill.id, bill]));
+  const closing = balanceWords(statement.summary.balance, currency);
+  const opening = openingDate(statement);
+
   return (
     <div>
-      <SchoolHeading school={statement.school} title="STATEMENT OF ACCOUNT" />
+      <SchoolHeading
+        school={statement.school}
+        title="STUDENT FEES ACCOUNT STATEMENT"
+      />
       <StudentLines
         student={statement.student}
         arm={statement.bills.at(-1)?.arm ?? null}
       />
+      <p className="mb-2 italic">{STATEMENT_KEY}</p>
       <table className="mb-3 w-full border-collapse">
         <thead>
           <tr className="border-y border-black text-left">
             <th className="py-1">Date</th>
-            <th className="py-1">Details</th>
-            <th className="py-1 text-right">Amount</th>
-            <th className="py-1 text-right">Balance</th>
+            <th className="py-1">What happened</th>
+            <th className="py-1 text-right">Adds to owed</th>
+            <th className="py-1 text-right">Paid / taken off</th>
+            <th className="py-1 text-right">Balance after</th>
           </tr>
         </thead>
         <tbody>
-          {statement.events.map((event, index) => (
-            <tr
-              key={index}
-              className={`border-b border-black/30 ${event.voided ? "line-through" : ""}`}
-            >
-              <td className="py-1">{formatDate(event.date)}</td>
-              <td className="py-1">
-                {event.description}
-                {event.voided && " (voided)"}
-              </td>
-              <td className="py-1 text-right">
-                {event.amount ? formatMoney(event.amount, currency) : ""}
-              </td>
-              <td className="py-1 text-right">
-                {formatMoney(event.balance, currency)}
-              </td>
-            </tr>
-          ))}
+          <tr className="border-b border-black/30">
+            <td className="py-1">{opening ? formatDate(opening) : "—"}</td>
+            <td className="py-1 font-semibold">Opening balance</td>
+            <td className="py-1 text-right">{money("0")}</td>
+            <td className="py-1 text-right">{money("0")}</td>
+            <td className="py-1 text-right">Settled</td>
+          </tr>
+          {statement.events.map((event, index) => {
+            const view = describeEntry(event, currency);
+            const after = balanceWords(event.balance, currency);
+            const bill =
+              event.type === "charge"
+                ? billsById.get(event.reference)
+                : undefined;
+            return (
+              <Fragment key={index}>
+                <tr
+                  className={`border-b border-black/30 align-top ${event.voided ? "line-through" : ""}`}
+                >
+                  <td className="py-1">{formatDate(event.date)}</td>
+                  <td className="py-1">
+                    <span className="font-bold">{view.badge}:</span>{" "}
+                    {view.title}
+                    <span className="block text-[10px]">
+                      {event.voided ? "Voided, not counted." : view.detail}
+                    </span>
+                  </td>
+                  <td className="py-1 text-right">
+                    {view.adds ? `+${money(view.adds)}` : ""}
+                  </td>
+                  <td className="py-1 text-right">
+                    {view.reduces ? `-${money(view.reduces)}` : ""}
+                  </td>
+                  <td className="py-1 text-right">
+                    {view.changesBalance ? after.text : "No change"}
+                  </td>
+                </tr>
+                {bill?.items.map((item) => (
+                  <tr key={item.id} className="text-[10px]">
+                    <td />
+                    <td className="py-0.5 pl-4">
+                      {item.fee.name}
+                      {item.discount &&
+                        ` (discount ${money(item.discount.amount)}: ${item.discount.reason})`}
+                      {item.ended_on &&
+                        ` (no longer applies from ${formatDate(item.ended_on)})`}
+                    </td>
+                    <td className="py-0.5 text-right">
+                      {money(
+                        String(
+                          toAmount(item.amount) -
+                            toAmount(item.discount?.amount ?? "0"),
+                        ),
+                      )}
+                    </td>
+                    <td />
+                    <td />
+                  </tr>
+                ))}
+              </Fragment>
+            );
+          })}
+          <tr className="border-y border-black font-bold">
+            <td className="py-1">Now</td>
+            <td className="py-1">Balance now</td>
+            <td />
+            <td />
+            <td className="py-1 text-right">{closing.text}</td>
+          </tr>
         </tbody>
       </table>
-      <Row label="Owed" value={formatMoney(statement.summary.owed, currency)} />
+      <Row label="Owed" value={money(statement.summary.owed)} />
       <Row
         label="Credit on bills"
-        value={formatMoney(statement.summary.credit_on_bills, currency)}
+        value={money(statement.summary.credit_on_bills)}
       />
       <Row
         label="Money not yet on any fee"
-        value={formatMoney(statement.summary.unallocated, currency)}
+        value={money(statement.summary.unallocated)}
       />
-      <Row
-        label="Balance"
-        value={formatMoney(statement.summary.balance, currency)}
-        bold
-      />
+      <Row label="Where the account stands" value={closing.text} bold />
     </div>
   );
 }

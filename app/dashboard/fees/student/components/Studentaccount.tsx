@@ -7,15 +7,18 @@
 // their credit and money not yet on any fee, each term's bill, their payments
 // and the full history with a running balance.
 //
+// A "Back" link returns to the page the account was opened from.
+//
 // Actions: record a payment, place unallocated money, move credit between
 // bills, refund, discounts and waivers per term, printing the statement or a
 // term's invoice, and voiding payments, refunds, credit moves and waivers.
 // ─────────────────────────────────────────
 
 import { useState } from "react";
-import { Lock, Printer } from "lucide-react";
+import { Lock, Printer, Wallet } from "lucide-react";
 import { toast } from "react-toastify";
 import { personName } from "@/lib/Personname";
+import { termDisplayName } from "@/lib/Termname";
 import FeesLayout, { FeesButton } from "../../components/Feeslayout";
 import { LoadError, LoadingBlock } from "../../components/Loadstate";
 import SidePanel from "../../components/Sidepanel";
@@ -24,17 +27,20 @@ import DiscountPanel from "../../components/Discountpanel";
 import WaiverPanel from "../../components/Waiverpanel";
 import ReceiptPanel from "../../components/Receiptpanel";
 import VoidDialog from "../../components/Voiddialog";
+import VoidPaymentButton from "../../components/Voidpaymentbutton";
 import { useInvoicePrinter } from "../../components/Invoiceprinter";
+import { balanceWords } from "../../statement";
 import {
   PrintTarget,
   StatementDocument,
   useFeesPrint,
 } from "../../components/Printdocs";
-import FeesStatusPill from "../../components/Feesstatuspill";
 import {
+  armCode,
   BILL_STATUS_LABELS,
   formatDate,
   formatMoney,
+  genderLabel,
   isPositive,
   paymentMethodLabel,
   toAmount,
@@ -46,6 +52,7 @@ import {
   useVoidTransfer,
   useWithdrawWaiver,
 } from "../../hooks/Usefees";
+import AccountHistory from "./Accounthistory";
 import AllocatePanel from "./Allocatepanel";
 import RefundPanel from "./Refundpanel";
 import TransferPanel from "./Transferpanel";
@@ -57,8 +64,15 @@ type Panel =
   | { kind: "discount" | "waive"; bill: StatementBill }
   | { kind: "void"; event: StatementEvent };
 
+// Back to wherever the account was opened from (see FeesLayout).
+const BACK = { label: "Back" };
+
+// A bill's term for headings ("First Term · 2026/2027") and for the payment
+// destination options ("First Term, 2026/2027").
 const termLabel = (bill: StatementBill) =>
-  `${bill.term.name} ${bill.term.session}`;
+  `${termDisplayName(bill.term.name)} · ${bill.term.session}`;
+const termOption = (bill: StatementBill) =>
+  `${termDisplayName(bill.term.name)}, ${bill.term.session}`;
 
 /** A bill's own standing for its term. */
 function billStatus(bill: StatementBill): BillStatus {
@@ -86,14 +100,14 @@ export default function StudentAccount({ studentId }: { studentId: string }) {
 
   if (statement.isPending) {
     return (
-      <FeesLayout title="Fee account">
+      <FeesLayout title="Fee account" back={BACK}>
         <LoadingBlock />
       </FeesLayout>
     );
   }
   if (statement.isError) {
     return (
-      <FeesLayout title="Fee account">
+      <FeesLayout title="Fee account" back={BACK}>
         <LoadError
           error={statement.error}
           onRetry={() => statement.refetch()}
@@ -125,23 +139,17 @@ export default function StudentAccount({ studentId }: { studentId: string }) {
 
   return (
     <FeesLayout
+      back={BACK}
       title={personName(account.student)}
-      description={`${account.student.public_id}${latestArm ? ` · ${latestArm.level} ${latestArm.name}` : ""}`}
-      actions={
-        <>
-          <FeesButton tone="primary" onClick={() => setPanel({ kind: "pay" })}>
-            Record payment
-          </FeesButton>
-          <FeesButton onClick={() => setPanel({ kind: "transfer" })}>
-            Move credit
-          </FeesButton>
-          <FeesButton onClick={() => setPanel({ kind: "refund" })}>
-            Refund
-          </FeesButton>
-          <FeesButton onClick={() => print()}>
-            <Printer size={14} /> Statement
-          </FeesButton>
-        </>
+      banner={
+        <AccountBanner
+          statement={account}
+          className={latestArm ? armCode(latestArm) : ""}
+          onPay={() => setPanel({ kind: "pay" })}
+          onTransfer={() => setPanel({ kind: "transfer" })}
+          onRefund={() => setPanel({ kind: "refund" })}
+          onPrint={() => print()}
+        />
       }
     >
       <section
@@ -213,7 +221,7 @@ export default function StudentAccount({ studentId }: { studentId: string }) {
                     {termLabel(bill)}
                   </h3>
                   <p className="text-xs text-slate-400">
-                    {bill.arm ? `${bill.arm.level} ${bill.arm.name} · ` : ""}
+                    {bill.arm ? `${armCode(bill.arm)} · ` : ""}
                     {BILL_STATUS_LABELS[billStatus(bill)]}
                   </p>
                 </div>
@@ -300,73 +308,41 @@ export default function StudentAccount({ studentId }: { studentId: string }) {
                   {paymentMethodLabel(payment.method, payment.source)} ·{" "}
                   {money(payment.amount)}
                 </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPanel({ kind: "receipt", paymentId: payment.id })
-                  }
-                  className="shrink-0 font-semibold text-violet-600 hover:text-violet-700"
-                >
-                  {payment.receipt_number}
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPanel({ kind: "receipt", paymentId: payment.id })
+                    }
+                    title="Preview and print the receipt"
+                    className="inline-flex cursor-pointer items-center gap-1 font-semibold text-violet-600 hover:text-violet-700"
+                  >
+                    <Printer size={12} aria-hidden="true" />
+                    {payment.receipt_number}
+                  </button>
+                  {!payment.voided && (
+                    <VoidPaymentButton
+                      paymentId={payment.id}
+                      receiptNumber={payment.receipt_number}
+                    />
+                  )}
+                </div>
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      <section aria-label="History" className="space-y-2">
-        <h2 className="text-sm font-bold text-slate-700">History</h2>
-        <div className="overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-sm">
-          <table className="w-full min-w-140 text-left text-xs">
-            <thead className="text-slate-400">
-              <tr>
-                <th className="px-4 py-2 font-medium">Date</th>
-                <th className="px-4 py-2 font-medium">Details</th>
-                <th className="px-4 py-2 text-right font-medium">Amount</th>
-                <th className="px-4 py-2 text-right font-medium">Balance</th>
-                <th className="px-4 py-2" aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50 text-slate-700">
-              {account.events.map((event, index) => (
-                <tr
-                  key={index}
-                  className={event.voided ? "text-slate-400 line-through" : ""}
-                >
-                  <td className="px-4 py-2">{formatDate(event.date)}</td>
-                  <td className="px-4 py-2">{event.description}</td>
-                  <td className="px-4 py-2 text-right">
-                    {event.amount ? money(event.amount) : ""}
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    {money(event.balance)}
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    {!event.voided &&
-                      (event.type === "refund" ||
-                        event.type === "credit_moved" ||
-                        event.type === "waiver") && (
-                        <button
-                          type="button"
-                          onClick={() => setPanel({ kind: "void", event })}
-                          className="font-semibold text-rose-600 no-underline hover:text-rose-700"
-                        >
-                          {event.type === "waiver" ? "Withdraw" : "Void"}
-                        </button>
-                      )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <AccountHistory
+        statement={account}
+        onVoid={(event) => setPanel({ kind: "void", event })}
+      />
 
       {panel?.kind === "pay" && (
         <SidePanel
           title="Record a payment"
           subtitle={personName(account.student)}
+          placement="centre"
           onClose={close}
         >
           <PaymentForm
@@ -375,7 +351,7 @@ export default function StudentAccount({ studentId }: { studentId: string }) {
             targets={paymentTargets(
               account.bills.map((bill) => ({
                 id: bill.id,
-                label: termLabel(bill),
+                label: termOption(bill),
                 owed: bill.owed,
                 items: bill.items,
               })),
@@ -413,7 +389,7 @@ export default function StudentAccount({ studentId }: { studentId: string }) {
         />
       )}
       {panel?.kind === "receipt" && (
-        <ReceiptPanel paymentId={panel.paymentId} allowVoid onClose={close} />
+        <ReceiptPanel paymentId={panel.paymentId} onClose={close} />
       )}
       {panel?.kind === "discount" && (
         <DiscountPanel
@@ -445,11 +421,6 @@ export default function StudentAccount({ studentId }: { studentId: string }) {
         <StatementDocument statement={account} />
       </PrintTarget>
       {invoices.target}
-      {toAmount(account.summary.owed) === 0 && account.bills.length > 0 && (
-        <p className="text-center text-xs text-emerald-700">
-          <FeesStatusPill status="cleared" /> Nothing is owed.
-        </p>
-      )}
     </FeesLayout>
   );
 }
@@ -468,5 +439,109 @@ function Figure({
       <p className="text-xs text-slate-400">{label}</p>
       <p className={`mt-1 truncate text-lg font-bold ${tone}`}>{value}</p>
     </div>
+  );
+}
+
+/** The account's banner: unmistakably the student's fees account, with the
+ * student, where the account stands, and its actions. */
+function AccountBanner({
+  statement,
+  className,
+  onPay,
+  onTransfer,
+  onRefund,
+  onPrint,
+}: {
+  statement: FeeStatement;
+  className: string;
+  onPay: () => void;
+  onTransfer: () => void;
+  onRefund: () => void;
+  onPrint: () => void;
+}) {
+  const currency = statement.school.currency;
+  const position = balanceWords(statement.summary.balance, currency);
+  const amount = formatMoney(
+    Math.abs(toAmount(statement.summary.balance)),
+    currency,
+  );
+  const headline =
+    position.tone === "owed"
+      ? `Owes ${amount}`
+      : position.tone === "credit"
+        ? `In credit ${amount}`
+        : "All paid up";
+  const headlineTone =
+    position.tone === "owed"
+      ? "text-rose-300"
+      : position.tone === "credit"
+        ? "text-emerald-300"
+        : "text-amber-100";
+  const details = [
+    statement.student.public_id,
+    genderLabel(statement.student.gender),
+    className,
+  ].filter(Boolean);
+
+  return (
+    <header className="relative overflow-hidden rounded-3xl bg-linear-to-br from-amber-950 via-orange-950 to-stone-900 p-5 text-white shadow-lg sm:p-6">
+      <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-amber-400/15 blur-2xl" />
+
+      <div className="relative flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <p className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-amber-200 ring-1 ring-white/10">
+            <Wallet size={13} aria-hidden="true" />
+            Student fees account
+          </p>
+          <h1 className="mt-3 truncate text-2xl font-bold leading-tight sm:text-3xl">
+            {personName(statement.student)}
+          </h1>
+          <p className="mt-1 text-xs text-amber-100/80">
+            {details.join(" · ")}
+          </p>
+        </div>
+        <div className="sm:text-right">
+          <p className="text-[11px] font-semibold uppercase tracking-widest text-amber-200/70">
+            Where the account stands
+          </p>
+          <p
+            className={`mt-1 text-xl font-bold tabular-nums sm:text-2xl ${headlineTone}`}
+          >
+            {headline}
+          </p>
+        </div>
+      </div>
+
+      <div className="relative mt-5 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={onPay}
+          className="cursor-pointer rounded-xl bg-white px-4 py-2 text-xs font-semibold text-amber-950 shadow-sm transition-colors hover:bg-amber-50"
+        >
+          Record payment
+        </button>
+        {[
+          { label: "Move credit", onClick: onTransfer },
+          { label: "Refund", onClick: onRefund },
+        ].map((action) => (
+          <button
+            key={action.label}
+            type="button"
+            onClick={action.onClick}
+            className="cursor-pointer rounded-xl bg-white/10 px-4 py-2 text-xs font-semibold text-white ring-1 ring-white/15 transition-colors hover:bg-white/20"
+          >
+            {action.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={onPrint}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-white/10 px-4 py-2 text-xs font-semibold text-white ring-1 ring-white/15 transition-colors hover:bg-white/20"
+        >
+          <Printer size={13} aria-hidden="true" />
+          Print statement
+        </button>
+      </div>
+    </header>
   );
 }

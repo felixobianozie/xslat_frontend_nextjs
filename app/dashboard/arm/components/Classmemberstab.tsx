@@ -519,9 +519,9 @@ export default function ClassMembersTab() {
     setSortDropdownOpen(false);
   }
 
+  // Opens the student's profile, the same page the Students list opens.
   function handleViewProfile(student: ArmStudent) {
-    // Student profile page route — adjust if the project uses a different path.
-    router.push(`/dashboard/student?id=${student.id}`);
+    router.push(`/dashboard/student-profile?id=${student.id}`);
   }
 
   function handleEditSubjects(student: ArmStudent) {
@@ -614,7 +614,10 @@ export default function ClassMembersTab() {
 
   return (
     <>
-      <div className="flex text-sm">
+      {/* `relative` keeps the screen-reader-only labels in the list inside
+          the tab; otherwise they are placed against the whole document and
+          a long list stretches the page below the screen. */}
+      <div className="relative flex text-sm">
         {/* ── Main list ─────────────────────────────────────────────────── */}
         <div
           className={`transition-all duration-500 ease-in-out overflow-hidden ${

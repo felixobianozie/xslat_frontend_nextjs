@@ -39,25 +39,6 @@ export function formatMoney(
   return `${amount < 0 ? "-" : ""}${CURRENCY_SYMBOLS[currency]}${digits}`;
 }
 
-/** The short form for small spaces: 24200000 → "₦24.2M", 120000 → "₦120K". */
-export function formatMoneyCompact(
-  value: Money | number,
-  currency: FeesCurrency = "NGN",
-): string {
-  const amount = toAmount(value);
-  const abs = Math.abs(amount);
-  const sign = amount < 0 ? "-" : "";
-  const symbol = CURRENCY_SYMBOLS[currency];
-  // Number(...) drops a trailing ".0", so 24.0 is shown as 24.
-  const short = (part: number, unit: string) =>
-    `${sign}${symbol}${Number(part.toFixed(1))}${unit}`;
-
-  if (abs >= 1_000_000_000) return short(abs / 1_000_000_000, "B");
-  if (abs >= 1_000_000) return short(abs / 1_000_000, "M");
-  if (abs >= 1_000) return short(abs / 1_000, "K");
-  return `${sign}${symbol}${Math.round(abs)}`;
-}
-
 /** True when an API amount is more than zero. */
 export function isPositive(value: Money | null | undefined): boolean {
   return toAmount(value) > 0;
@@ -185,6 +166,31 @@ export const BILL_STATUS_LABELS: Record<BillStatus, string> = {
 
 /** Kept for the status pill: a student's standing, counting arrears. */
 export type FeeStatus = FeeStanding;
+
+// ── Students ────────────────────────────────────────────────────────────────
+
+const GENDER_LABELS: Record<string, string> = {
+  M: "Male",
+  F: "Female",
+  O: "Other",
+};
+
+/** "M" → "Male", "F" → "Female"; empty when not recorded. */
+export function genderLabel(gender: string | null | undefined): string {
+  return gender ? (GENDER_LABELS[gender] ?? gender) : "";
+}
+
+// ── Classes ─────────────────────────────────────────────────────────────────
+
+/** A class's short code, as the arms list shows it: "SS 2 SCI". */
+export function armCode(arm: FeesArmBrief): string {
+  return `${arm.section_abbr} ${arm.level_abbr} ${arm.abbr}`;
+}
+
+/** The same code for a class record from arm/list/ (e.g. filter choices). */
+export function classArmCode(arm: ClassArm): string {
+  return `${arm.level.section.abbr} ${arm.level.abbr} ${arm.abbr}`;
+}
 
 // ── Filtering loaded lists ──────────────────────────────────────────────────
 

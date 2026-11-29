@@ -46,7 +46,7 @@ export default function FeesStat({
       <p className="mt-3 text-xs font-medium text-slate-400">{label}</p>
       <p
         title={valueTitle}
-        className="mt-0.5 truncate text-xl font-bold leading-tight text-slate-800"
+        className="mt-0.5 wrap-break-word text-sm font-bold leading-tight tabular-nums text-slate-800 sm:text-lg lg:text-xl"
       >
         {value}
       </p>

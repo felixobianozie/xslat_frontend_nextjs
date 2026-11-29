@@ -3,22 +3,25 @@
 // ─────────────────────────────────────────
 // app/dashboard/fees/arm/components/Armfees.tsx
 //
-// One class's fees page: the standing and schedule, the student list, and the
-// panels it opens (payment, discounts, waiver, receipt, Mark as paid). Class
-// actions print every invoice, download the class's bills as CSV, and resync
-// the class's bills with its fees.
+// One class's fees page: a banner with the class and the term (and the
+// Resync bills action), the standing and schedule, the student list, and the
+// panels it opens (payment, discounts, waiver, receipt, Mark as paid). A link
+// leads back to the fees overview.
 // ─────────────────────────────────────────
 
 import { useState } from "react";
-import { Download, Printer, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { toast } from "react-toastify";
-import FeesLayout, { FeesButton } from "../../components/Feeslayout";
+import ButtonLoader from "@/app/dashboard/components/Buttonloader";
+import FeesLayout from "../../components/Feeslayout";
 import { LoadError, LoadingBlock } from "../../components/Loadstate";
 import DiscountPanel from "../../components/Discountpanel";
 import WaiverPanel from "../../components/Waiverpanel";
 import ReceiptPanel from "../../components/Receiptpanel";
 import { useInvoicePrinter } from "../../components/Invoiceprinter";
-import { useClassFees, useFeesApi, useResyncBills } from "../../hooks/Usefees";
+import { termDisplayName } from "@/lib/Termname";
+import { armCode } from "../../fees";
+import { useClassFees, useResyncBills } from "../../hooks/Usefees";
 import ArmSummary from "./Armsummary";
 import StudentFeesList from "./Studentfeeslist";
 import PaymentPanel from "./Paymentpanel";
@@ -31,23 +34,11 @@ type Panel =
 
 export default function ArmFees({ armId }: { armId: string }) {
   const fees = useClassFees(armId);
-  const api = useFeesApi();
   const resync = useResyncBills();
   const invoices = useInvoicePrinter();
   const [panel, setPanel] = useState<Panel | null>(null);
   const data = fees.data?.data;
-  const title = data ? `${data.arm.level} ${data.arm.name}` : "Class fees";
-
-  function downloadBills() {
-    if (!data) return;
-    api
-      .downloadCsv(
-        "bill/list/",
-        { "arm-id": armId, "term-id": data.term.id, ordering: "name" },
-        `bills-${title}.csv`,
-      )
-      .catch((failure: Error) => toast.error(failure.message));
-  }
+  const title = data ? armCode(data.arm) : "Class fees";
 
   function resyncBills() {
     resync.mutate(
@@ -76,29 +67,13 @@ export default function ArmFees({ armId }: { armId: string }) {
   return (
     <FeesLayout
       title={title}
-      description={data ? `${data.term.name} ${data.term.session}` : undefined}
-      actions={
-        data && (
-          <>
-            <FeesButton
-              onClick={() =>
-                invoices.printInvoices({
-                  "arm-id": armId,
-                  "term-id": data.term.id,
-                })
-              }
-              disabled={invoices.loading}
-            >
-              <Printer size={14} /> Print invoices
-            </FeesButton>
-            <FeesButton onClick={downloadBills}>
-              <Download size={14} /> CSV
-            </FeesButton>
-            <FeesButton onClick={resyncBills} disabled={resync.isPending}>
-              <RefreshCw size={14} /> Resync bills
-            </FeesButton>
-          </>
-        )
+      back={{ label: "Back to fees overview", href: "/dashboard/fees/arms" }}
+      banner={
+        <ClassBanner
+          data={data}
+          resyncing={resync.isPending}
+          onResync={resyncBills}
+        />
       }
     >
       {fees.isPending ? (
@@ -145,14 +120,13 @@ export default function ArmFees({ armId }: { armId: string }) {
         <WaiverPanel
           student={panel.student}
           billId={panel.student.bill_id}
-          termLabel={`${data.term.name} ${data.term.session}`}
+          termLabel={`${termDisplayName(data.term.name)} · ${data.term.session}`}
           onClose={() => setPanel(null)}
         />
       )}
       {panel?.kind === "receipt" && (
         <ReceiptPanel
           paymentId={panel.paymentId}
-          allowVoid
           onClose={() => setPanel(null)}
         />
       )}
@@ -165,5 +139,63 @@ export default function ArmFees({ armId }: { armId: string }) {
       )}
       {invoices.target}
     </FeesLayout>
+  );
+}
+
+/** The class fees banner: the class, its section and the term, with the
+ * Resync bills action. */
+function ClassBanner({
+  data,
+  resyncing,
+  onResync,
+}: {
+  data?: ClassFeesResponse;
+  resyncing: boolean;
+  onResync: () => void;
+}) {
+  return (
+    <header className="relative overflow-hidden rounded-3xl bg-linear-to-br from-slate-950 via-slate-900 to-slate-800 p-5 text-white shadow-lg sm:p-6">
+      <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-violet-500/15 blur-2xl" />
+      <div className="pointer-events-none absolute -bottom-20 right-1/3 h-40 w-40 rounded-full bg-white/5" />
+
+      <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">
+            Class fees
+          </p>
+          <h1 className="mt-1 truncate text-2xl font-bold leading-tight sm:text-3xl">
+            {data ? armCode(data.arm) : "…"}
+          </h1>
+          {data && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-slate-300">{data.arm.section}</span>
+              <span className="rounded-full bg-white/10 px-3 py-1 font-semibold text-slate-200 ring-1 ring-white/10">
+                {termDisplayName(data.term.name)} · {data.term.session}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onResync}
+          disabled={!data || resyncing}
+          title="Bring every bill in this class in line with its fees"
+          className="relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 self-start rounded-xl bg-white px-4 py-2 text-xs font-semibold text-slate-900 shadow-sm transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-80 sm:self-auto"
+        >
+          <span
+            className={`inline-flex items-center gap-1.5 ${resyncing ? "invisible" : ""}`}
+          >
+            <RefreshCw size={13} aria-hidden="true" />
+            Resync bills
+          </span>
+          {resyncing && (
+            <span className="absolute inset-0 flex items-center justify-center">
+              <ButtonLoader dotColor="bg-slate-700" />
+            </span>
+          )}
+        </button>
+      </div>
+    </header>
   );
 }

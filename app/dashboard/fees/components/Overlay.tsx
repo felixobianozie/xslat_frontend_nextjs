@@ -8,8 +8,9 @@
 // scrolling, and closes on Escape or a click on the dimmed area. When it
 // closes, focus goes back to the button that opened it.
 //
-// "centre" is a dialog, and "side" is a panel that stands at the right edge on
-// large screens. On a phone both are a sheet that rises from the bottom.
+// "centre" is a dialog in the middle of the screen on phones and large screens
+// alike. "side" is a panel that stands at the right edge on large screens and
+// rises from the bottom as a sheet on a phone.
 // ─────────────────────────────────────────
 
 import { useEffect, useRef, type ReactNode } from "react";
@@ -25,13 +26,14 @@ interface OverlayProps {
 
 const LAYOUT = {
   centre: {
-    wrapper: "items-end justify-center sm:items-center sm:p-4",
-    panel: "sm:max-w-lg rounded-t-3xl sm:rounded-2xl",
-    handle: "sm:hidden",
+    wrapper: "items-center justify-center p-4",
+    panel: "max-w-lg rounded-2xl",
+    handle: "hidden",
   },
   side: {
     wrapper: "items-end justify-center lg:items-stretch lg:justify-end",
-    panel: "lg:max-w-md lg:h-full lg:max-h-none rounded-t-3xl lg:rounded-none lg:rounded-l-3xl",
+    panel:
+      "lg:max-w-md lg:h-full lg:max-h-none rounded-t-3xl lg:rounded-none lg:rounded-l-3xl",
     handle: "lg:hidden",
   },
 };

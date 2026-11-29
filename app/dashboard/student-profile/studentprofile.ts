@@ -112,7 +112,8 @@ export function validateForm(form: StudentForm, today: Date): string | null {
   }
 
   const email = form.email.trim();
-  if (email && !EMAIL_PATTERN.test(email)) return "Enter a valid email address.";
+  if (email && !EMAIL_PATTERN.test(email))
+    return "Enter a valid email address.";
 
   const phone = form.phone.trim();
   if (phone && !PHONE_PATTERN.test(phone)) {
@@ -141,7 +142,11 @@ function startOfDay(date: Date): Date {
 export function parseDateOnly(value: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return null;
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const [year, month, day] = [
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
+  ];
   const date = new Date(year, month - 1, day);
   return date.getFullYear() === year &&
     date.getMonth() === month - 1 &&
@@ -150,21 +155,22 @@ export function parseDateOnly(value: string): Date | null {
     : null;
 }
 
-// A date of birth for reading, like "12 Mar 2012". Empty when it is not a date.
+// A date of birth for reading, as DD/MM/YYYY ("05/03/2012"). Empty when it is
+// not a date.
 export function formatDob(value: string | null | undefined): string {
   const date = value ? parseDateOnly(value) : null;
-  return date
-    ? date.toLocaleDateString(undefined, {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      })
-    : "";
+  if (!date) return "";
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${day}/${month}/${date.getFullYear()}`;
 }
 
 // The age in whole years on `today`, or null when the date is not a real date. A
 // date of birth later than today gives null as well.
-export function ageOf(dob: string | null | undefined, today: Date): number | null {
+export function ageOf(
+  dob: string | null | undefined,
+  today: Date,
+): number | null {
   const born = dob ? parseDateOnly(dob) : null;
   if (!born) return null;
   let years = today.getFullYear() - born.getFullYear();

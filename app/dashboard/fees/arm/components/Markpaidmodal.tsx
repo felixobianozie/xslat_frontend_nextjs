@@ -3,10 +3,13 @@
 // ─────────────────────────────────────────
 // app/dashboard/fees/arm/components/Markpaidmodal.tsx
 //
-// Marks the chosen students as paid: each one's whole balance to date is
-// cleared, every term together, using money they already have first and one
-// bulk payment for the rest. Each student is cleared on their own; one who
-// cannot be cleared is reported and the rest still go ahead.
+// Marks the chosen students as paid: everything each one owes, this term and
+// any earlier terms, is cleared. Money the school already holds for the
+// student (unallocated payments, overpayments and credit from other terms) is
+// used first; anything still owed is recorded as one payment in the "Marked as
+// paid" category, with no payment method and no "paid on" date. Each student
+// is cleared on their own; one who cannot be cleared is reported and the rest
+// still go ahead.
 // ─────────────────────────────────────────
 
 import { useState } from "react";
@@ -54,9 +57,9 @@ export default function MarkPaidModal({
             <FeesButton
               tone="primary"
               onClick={confirm}
-              disabled={markPaid.isPending}
+              loading={markPaid.isPending}
             >
-              {markPaid.isPending ? "Working…" : "Mark as paid"}
+              Mark as paid
             </FeesButton>
           </>
         )
@@ -95,10 +98,34 @@ export default function MarkPaidModal({
       ) : (
         <div className="space-y-3 text-sm text-slate-600">
           <p>
-            Each student&apos;s whole balance to date (this term and any
-            arrears) is cleared. Money they already have is used first; one
-            payment, without a method or date, records the rest.
+            <span className="font-semibold text-slate-800">
+              Clear everything owed by the selected students
+            </span>
+            , for this term and any earlier terms.
           </p>
+          <div>
+            <p>For each student:</p>
+            <ol className="mt-1 list-decimal space-y-1 pl-5">
+              <li>
+                <span className="font-semibold text-slate-800">
+                  Money the school already holds for them is used first:
+                </span>{" "}
+                unallocated payments, overpayments, and credit from other terms.
+              </li>
+              <li>
+                <span className="font-semibold text-slate-800">
+                  Anything still owed is then recorded as a single payment
+                </span>{" "}
+                in a special category,{" "}
+                <span className="font-semibold text-slate-800">
+                  &ldquo;Marked as paid&rdquo;
+                </span>
+                . It has no payment method and no &ldquo;paid on&rdquo; date,
+                because how and when it was paid isn&apos;t recorded, and it
+                shows as recorded today.
+              </li>
+            </ol>
+          </div>
           <ul className="max-h-60 space-y-1 overflow-y-auto rounded-xl bg-slate-50 px-3 py-2 text-xs">
             {students.map((student) => (
               <li key={student.id}>{personName(student)}</li>

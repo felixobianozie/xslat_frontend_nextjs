@@ -66,6 +66,7 @@ export default function WaiverPanel({
       <SidePanel
         title="Restriction waiver"
         subtitle={`${personName(student)} · ${termLabel}`}
+        placement="centre"
         onClose={onClose}
         footer={
           <FeesButton

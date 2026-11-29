@@ -248,7 +248,7 @@ export default function SectionEditor({
           fieldMessage(serverErrors, "promotion_order") ??
           (state.order ? orderError : undefined)
         }
-        hint="Where this section comes in the programme. Students move from a lower number to the next one up. Each section needs a different number."
+        hint="Where this section comes in the programme. Students move from a lower number to the next one up, so changing it changes where they go at the next rollover. Each section needs a different number."
       />
 
       <div className="flex flex-col gap-3">

@@ -71,7 +71,9 @@ interface FeesArmBrief {
   name: string;
   abbr: string;
   level: string;
+  level_abbr: string;
   section: string;
+  section_abbr: string;
 }
 
 interface FeesStudentBrief {
@@ -266,10 +268,24 @@ interface StatementEvent {
   type: StatementEventType;
   date: string;
   amount: Money | null;
+  /** Ready-made wording from the backend; the pages word entries themselves
+   * from the fields below. */
   description: string;
   voided: boolean;
+  /** Receipt number for payments; the record's id otherwise (a charge's is
+   * its bill's id). */
   reference: string;
   balance: Money;
+  /** Charges and waivers. */
+  term?: FeesTermBrief;
+  /** Payments (method may be null for a bulk payment) and refunds. */
+  method?: PaymentMethod | null;
+  source?: PaymentSource;
+  /** Refunds and waivers. */
+  reason?: string;
+  /** Credit moves. */
+  from_term?: FeesTermBrief;
+  to_term?: FeesTermBrief;
 }
 
 interface FeeStatement {
@@ -341,6 +357,9 @@ interface PaymentRecord {
   created_on: string;
   allocations: FeesAllocation[];
   unallocated: Money;
+  /** On payment lists: the student's class in the current term, for telling
+   * students apart (null when not enrolled this term). */
+  arm?: FeesArmBrief | null;
 }
 
 interface FeeReceipt {
@@ -539,7 +558,9 @@ interface AdjustmentsReport {
   to: string;
   discounts: {
     student: FeesStudentBrief;
+    /** The bill's term name and its session's name. */
     term: string;
+    session: string;
     fee: string;
     amount: Money;
     reason: string;
@@ -559,6 +580,7 @@ interface AdjustmentsReport {
   waivers: {
     student: FeesStudentBrief;
     term: string;
+    session: string;
     reason: string;
     expires_on: string | null;
     granted_by: string | null;

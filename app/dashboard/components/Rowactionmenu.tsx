@@ -1,35 +1,51 @@
 "use client";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Feeactionmenu.tsx
+// Rowactionmenu.tsx
 //
-// Action menu for each fee in the Fees tab's term fees list, in the style of
-// the other row menus (e.g. the arm page's subject menu).
+// The "more" menu for a row or card, in the style of the app's row menus
+// (e.g. the arm page's subject menu): a small button that opens a list of
+// actions beside it. The list is drawn into <body> so no scrolling or clipped
+// container cuts it off, and it follows the button while the page scrolls.
+// It closes on an outside click, on Escape, or after an action is chosen.
 //
-// Actions:
-//   onEdit    → open the fee editor
-//   onDelete  → open the delete confirmation
+// Pass the actions as `items`; a `divider` item draws a line before itself,
+// and a `danger` item is shown in red.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 
-interface FeeActionMenuProps {
-  feeId: string;
-  feeName: string;
-  onEdit: () => void;
-  onDelete: () => void;
+export interface RowAction {
+  label: string;
+  icon: ReactNode;
+  onClick: () => void;
+  danger?: boolean;
+  divider?: boolean;
+}
+
+interface RowActionMenuProps {
+  /** Unique within the page; ties the button to its list for screen readers. */
+  id: string;
+  /** Read out for the button, e.g. "Actions for Tuition". */
+  label: string;
+  items: RowAction[];
 }
 
 const PANEL_WIDTH = 180;
 
-export default function FeeActionMenu({
-  feeId,
-  feeName,
-  onEdit,
-  onDelete,
-}: FeeActionMenuProps) {
+export default function RowActionMenu({
+  id,
+  label,
+  items,
+}: RowActionMenuProps) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState({ top: 0, left: 0 });
 
@@ -79,6 +95,8 @@ export default function FeeActionMenu({
     };
   }, [open]);
 
+  const panelId = `row-action-${id}`;
+
   return (
     <div className="relative w-fit">
       <button
@@ -89,10 +107,10 @@ export default function FeeActionMenu({
           setOpen((prev) => !prev);
         }}
         className="cursor-pointer p-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-slate-500 transition-colors"
-        aria-label={`Actions for ${feeName}`}
+        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={open ? `fee-action-${feeId}` : undefined}
+        aria-controls={open ? panelId : undefined}
       >
         <MoreHorizontal size={15} />
       </button>
@@ -101,7 +119,7 @@ export default function FeeActionMenu({
         createPortal(
           <div
             ref={panelRef}
-            id={`fee-action-${feeId}`}
+            id={panelId}
             role="menu"
             style={{
               position: "fixed",
@@ -113,24 +131,29 @@ export default function FeeActionMenu({
             className="bg-white border border-slate-100 rounded-xl shadow-lg py-1"
             onClick={(e) => e.stopPropagation()}
           >
-            <MenuItem
-              icon={<Pencil size={13} />}
-              label="Edit fee"
-              onClick={() => {
-                onEdit();
-                setOpen(false);
-              }}
-            />
-            <div className="border-t border-slate-50 my-1" />
-            <MenuItem
-              icon={<Trash2 size={13} />}
-              label="Delete fee"
-              danger
-              onClick={() => {
-                onDelete();
-                setOpen(false);
-              }}
-            />
+            {items.map((item) => (
+              <div key={item.label}>
+                {item.divider && (
+                  <div className="border-t border-slate-50 my-1" />
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    item.onClick();
+                    setOpen(false);
+                  }}
+                  className={`cursor-pointer w-full flex items-center gap-2.5 px-3 py-2 text-xs transition-colors text-left ${
+                    item.danger
+                      ? "text-red-600 hover:bg-red-50"
+                      : "text-slate-600 hover:bg-violet-50 hover:text-violet-700"
+                  }`}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              </div>
+            ))}
             <span
               aria-hidden="true"
               className="absolute left-full top-2.5 border-[7px] border-t-transparent border-b-transparent border-r-transparent border-l-white"
@@ -139,33 +162,5 @@ export default function FeeActionMenu({
           document.body,
         )}
     </div>
-  );
-}
-
-function MenuItem({
-  icon,
-  label,
-  onClick,
-  danger,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  onClick: () => void;
-  danger?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      onClick={onClick}
-      className={`cursor-pointer w-full flex items-center gap-2.5 px-3 py-2 text-xs transition-colors text-left ${
-        danger
-          ? "text-red-600 hover:bg-red-50"
-          : "text-slate-600 hover:bg-violet-50 hover:text-violet-700"
-      }`}
-    >
-      {icon}
-      <span>{label}</span>
-    </button>
   );
 }
