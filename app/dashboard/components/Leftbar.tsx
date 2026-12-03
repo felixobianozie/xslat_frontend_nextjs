@@ -58,21 +58,21 @@ const navItems: NavItem[] = [
     // highlighted.
     activeWhenStartsWith: ["/dashboard/fees"],
   },
-  { label: "CBT", href: "/coming-soon", icon: MonitorCheck },
+  // { label: "CBT", href: "/coming-soon", icon: MonitorCheck },
 ];
 
 const bottomNavItems: NavItem[] = [
-  { label: "Community", href: "/coming-soon", icon: Globe },
+  // { label: "Community", href: "/coming-soon", icon: Globe },
   {
     label: "Configurations",
     href: "/dashboard/configurations",
     icon: Settings,
   },
-  {
-    label: "Activity History",
-    href: "/coming-soon",
-    icon: ClipboardList,
-  },
+  // {
+  //   label: "Activity History",
+  //   href: "/coming-soon",
+  //   icon: ClipboardList,
+  // },
   { label: "Help", href: "/coming-soon", icon: HelpCircle },
 ];
 
