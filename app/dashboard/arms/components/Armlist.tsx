@@ -50,6 +50,7 @@ import { useClientAuthFetch } from "@/lib/Useclientauthfetch";
 import EmptyState from "../../components/Emptystate";
 import TableLoader from "../../components/Tableloader";
 import TerminalStatusCell from "../../components/Terminalstatuscell";
+import StaffNameLink from "../../components/Staffnamelink";
 import ArmActionMenu from "./Armactionmenu";
 import ArmCreatePanel from "./Armcreatepanel";
 import ArmAssignTeachersPanel from "./Armassignteacherspanel";
@@ -569,7 +570,12 @@ function TeacherCell({ teacher }: { teacher: ArmTeacher | null | undefined }) {
         <UserRound size={11} />
       </span>
       <div className="flex flex-col min-w-0">
-        <span className="text-slate-700 truncate">{personName(u)}</span>
+        <StaffNameLink
+          portfolioId={teacher.id}
+          className="text-slate-700 truncate"
+        >
+          {personName(u)}
+        </StaffNameLink>
         {u.public_id && (
           <span className="text-[10px] text-slate-400 truncate">
             {u.public_id}
@@ -596,9 +602,12 @@ function MobileTeacherRow({
         {label}
       </span>
       {teacher ? (
-        <span className="text-slate-700 text-xs truncate">
+        <StaffNameLink
+          portfolioId={teacher.id}
+          className="text-slate-700 text-xs truncate"
+        >
           {personName(teacher.staff_profile.user)}
-        </span>
+        </StaffNameLink>
       ) : (
         <span className="text-slate-300 text-xs">Not assigned</span>
       )}

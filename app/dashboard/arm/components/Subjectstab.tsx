@@ -20,12 +20,13 @@
 // "candidates to add" picker.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { BookOpen, Search } from "lucide-react";
 import { toast } from "react-toastify";
 
 import EmptyState from "../../components/Emptystate";
 import TableLoader from "../../components/Tableloader";
+import StaffNameLink from "../../components/Staffnamelink";
 import { useArmDetails } from "../context/Armdetailsprovider";
 import { useArmSubjects } from "../hooks/Usearmsubjects";
 import SubjectActionMenu from "./Subjectactionmenu";
@@ -41,6 +42,23 @@ import { personName } from "@/lib/Personname";
 function teacherDisplayName(t: ArmTeacher): string {
   const u = t.staff_profile.user;
   return personName(u);
+}
+
+// The subject's teachers as links to their staff profiles, separated by
+// commas, in the order the backend sends them.
+function TeacherLinks({ teachers }: { teachers: ArmTeacher[] }) {
+  return (
+    <span>
+      {teachers.map((teacher, index) => (
+        <Fragment key={teacher.id}>
+          {index > 0 && ", "}
+          <StaffNameLink portfolioId={teacher.id}>
+            {teacherDisplayName(teacher)}
+          </StaffNameLink>
+        </Fragment>
+      ))}
+    </span>
+  );
 }
 
 export default function SubjectsTab() {
@@ -223,9 +241,7 @@ export default function SubjectsTab() {
                               Not assigned
                             </span>
                           ) : (
-                            <span>
-                              {teachers.map(teacherDisplayName).join(", ")}
-                            </span>
+                            <TeacherLinks teachers={teachers} />
                           )}
                         </td>
                         <td className="px-5">
@@ -280,7 +296,7 @@ export default function SubjectsTab() {
                       {teachers.length === 0 ? (
                         <span className="text-slate-300">Not assigned</span>
                       ) : (
-                        teachers.map(teacherDisplayName).join(", ")
+                        <TeacherLinks teachers={teachers} />
                       )}
                     </div>
                   </div>

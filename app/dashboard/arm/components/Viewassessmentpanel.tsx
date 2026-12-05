@@ -244,7 +244,7 @@ export default function ViewAssessmentPanel({
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-semibold text-slate-800 truncate">
-                            {personName(student)} {student?.middle_name ?? ""}
+                            {personName(student)}
                           </p>
                           {(student.public_id || student.gender) && (
                             <p className="text-[11px] text-slate-400 truncate flex items-center gap-1.5">
@@ -386,8 +386,7 @@ export default function ViewAssessmentPanel({
                           <td className="py-3 pr-4">
                             <div className="flex flex-col">
                               <span className="text-slate-800">
-                                {personName(student)}{" "}
-                                {student?.middle_name ?? ""}
+                                {personName(student)}
                               </span>
                               {(student.public_id || student.gender) && (
                                 <span className="text-[10px] text-slate-400 flex items-center gap-1.5">

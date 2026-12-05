@@ -9,12 +9,19 @@
 
 import { personName } from "@/lib/Personname";
 
-// One subject of the arm with the names of the teachers who take it.
+// One teacher of a subject: the portfolio id, which opens their staff profile,
+// and the name as it is displayed.
+export interface SubjectTeacher {
+  id: string;
+  name: string;
+}
+
+// One subject of the arm with the teachers who take it.
 export interface SubjectTeacherRow {
   id: string;
   name: string;
   abbr: string;
-  teachers: string[];
+  teachers: SubjectTeacher[];
 }
 
 // A teacher's name as the rest of the app writes a person: last name, first
@@ -30,7 +37,9 @@ export function teacherDisplayName(
 
 // The two letters on a teacher's badge: the first letters of the last and first
 // name, in the order the name is written.
-export function teacherInitials(teacher: ArmTeacher | null | undefined): string {
+export function teacherInitials(
+  teacher: ArmTeacher | null | undefined,
+): string {
   const user = teacher?.staff_profile?.user;
   if (!user) return "";
   return [user.last_name, user.first_name]
@@ -38,11 +47,12 @@ export function teacherInitials(teacher: ArmTeacher | null | undefined): string 
     .join("");
 }
 
-// The arm's subjects with their teachers' names.
+// The arm's subjects with their teachers.
 //   - Subjects are in alphabetical order by name, the same order as the columns
 //     of the cognitive table.
 //   - Each subject's teachers are in alphabetical order by displayed name, and
-//     a name is listed once.
+//     a teacher is listed once.
+//   - A teacher whose record carries no name is left out.
 //   - Only the subject-arm rows of this arm count, so a list that also carried
 //     other arms would not leak their teachers in.
 //   - A subject nobody takes has an empty `teachers` list.
@@ -52,16 +62,24 @@ export function buildSubjectTeacherRows(
 ): SubjectTeacherRow[] {
   return subjects
     .map((subject) => {
-      const names = subject.subject_arms
+      // Keyed by portfolio id, so a teacher on more than one subject-arm row
+      // is listed once.
+      const teachersById = new Map<string, SubjectTeacher>();
+      subject.subject_arms
         .filter((subjectArm) => subjectArm.arm?.id === armId)
         .flatMap((subjectArm) => subjectArm.teachers)
-        .map(teacherDisplayName)
-        .filter((name): name is string => name !== null);
+        .forEach((teacher) => {
+          const name = teacherDisplayName(teacher);
+          if (name !== null)
+            teachersById.set(teacher.id, { id: teacher.id, name });
+        });
       return {
         id: subject.id,
         name: subject.definition.name,
         abbr: subject.definition.abbr,
-        teachers: Array.from(new Set(names)).sort((a, b) => a.localeCompare(b)),
+        teachers: Array.from(teachersById.values()).sort((a, b) =>
+          a.name.localeCompare(b.name),
+        ),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));

@@ -20,9 +20,10 @@
 //
 // Everything comes from the page's context: `arm` carries the class teachers and
 // `subjects` carries each subject's teachers, so there is no extra request. Only
-// names are shown, never a teacher's email or phone. A teacher stays listed for as
-// long as they are assigned, including one who has since left, because the data
-// carries no marker for that.
+// names are shown, never a teacher's email or phone. Each name links to the
+// teacher's staff profile. A teacher stays listed for as long as they are
+// assigned, including one who has since left, because the data carries no
+// marker for that.
 //
 // Mobile-first: one column on a phone, two for the class teachers from `sm`, and
 // two then three for the subjects from `sm` and `lg`.
@@ -37,6 +38,7 @@ import {
   teacherInitials,
 } from "../broadsheetteachers";
 import { useBroadsheetDetails } from "../context/BroadsheetDetailsProvider";
+import StaffNameLink from "../../../components/Staffnamelink";
 
 export default function BroadsheetTeachers() {
   const { arm, armId, subjects, subjectsPending, subjectsIsError } =
@@ -132,8 +134,12 @@ export default function BroadsheetTeachers() {
                 </div>
                 {row.teachers.length > 0 ? (
                   <div className="text-right text-xs text-slate-700">
-                    {row.teachers.map((name) => (
-                      <p key={name}>{name}</p>
+                    {row.teachers.map((teacher) => (
+                      <p key={teacher.id}>
+                        <StaffNameLink portfolioId={teacher.id}>
+                          {teacher.name}
+                        </StaffNameLink>
+                      </p>
                     ))}
                   </div>
                 ) : (
@@ -178,9 +184,9 @@ function TeacherTile({
         <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">
           {role}
         </p>
-        {name ? (
+        {teacher && name ? (
           <p className="truncate text-sm font-semibold text-slate-900">
-            {name}
+            <StaffNameLink portfolioId={teacher.id}>{name}</StaffNameLink>
           </p>
         ) : (
           <p className="text-sm italic text-slate-400">Not assigned</p>

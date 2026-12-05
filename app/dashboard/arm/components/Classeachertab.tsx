@@ -24,6 +24,7 @@ import { useEffect, useMemo } from "react";
 import { Mail, Phone, UserCog } from "lucide-react";
 import { toast } from "react-toastify";
 
+import StaffNameLink from "../../components/Staffnamelink";
 import { useArmDetails } from "../context/Armdetailsprovider";
 import { useArmSubjects } from "../hooks/Usearmsubjects";
 import { personName } from "@/lib/Personname";
@@ -160,9 +161,12 @@ function TeacherCard({
         <div className="flex flex-col gap-2 text-center md:text-left flex-1 min-w-0">
           {teacher ? (
             <>
-              <span className="text-base font-bold text-slate-800 truncate">
+              <StaffNameLink
+                portfolioId={teacher.id}
+                className="text-base font-bold text-slate-800 truncate"
+              >
                 {teacherDisplayName(teacher)}
-              </span>
+              </StaffNameLink>
               <div className="flex flex-wrap gap-3 text-[11px] text-violet-700 justify-center md:justify-start">
                 {user?.email && (
                   <span className="flex items-center gap-1">

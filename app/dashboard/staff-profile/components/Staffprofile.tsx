@@ -23,11 +23,14 @@
 //    under the same prefix, so it refreshes with the profile. If it fails the
 //    profile still shows, with a note in place of the permissions.
 //
+// "Back" returns to the page the visitor came from, or to Staff Management when
+// there is no earlier page in the tab.
+//
 // The camera button is a placeholder until photos are built.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import { useClientAuthFetch } from "@/lib/Useclientauthfetch";
@@ -46,6 +49,8 @@ import { EMPLOYMENT_CHOICES } from "../../staff/staffstatus";
 import { personName } from "@/lib/Personname";
 
 const SCHOOL_ID = process.env.NEXT_PUBLIC_SCHOOL_ID ?? "";
+
+const STAFF_MANAGEMENT_HREF = "/dashboard/staff";
 
 interface ProfileResponse {
   message: string;
@@ -93,6 +98,7 @@ export default function StaffProfile({
   initialData,
 }: StaffProfileProps) {
   const { clientAuthFetch } = useClientAuthFetch();
+  const router = useRouter();
 
   // When the page's data was fetched: now, read once. It tells React Query the
   // server data is fresh, so it does not refetch the moment the page opens.
@@ -141,14 +147,25 @@ export default function StaffProfile({
       !(err.status && err.status < 500) && failureCount < 2,
   });
 
+  // Returns to the page the visitor came from. A visit with no earlier page in
+  // this tab (a bookmark, a pasted link, a new tab) goes to Staff Management.
+  function goBack() {
+    if (window.history.length > 1) {
+      router.back();
+    } else {
+      router.push(STAFF_MANAGEMENT_HREF);
+    }
+  }
+
   const backLink = (
-    <Link
-      href="/dashboard/staff"
+    <button
+      type="button"
+      onClick={goBack}
       className="cursor-pointer flex items-center gap-1 text-xs text-red-600 hover:text-red-700 my-5 md:my-8 transition-all hover:scale-105 w-fit"
     >
       <ChevronLeft size={14} />
-      <span>Back to staff</span>
-    </Link>
+      <span>Back</span>
+    </button>
   );
 
   // ── Loading ────────────────────────────────────────────────────────────────

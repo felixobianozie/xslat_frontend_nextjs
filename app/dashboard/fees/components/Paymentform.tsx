@@ -14,9 +14,10 @@
 // Anything not needed stays with the student as unallocated money, to be
 // placed later or refunded.
 //
-// With `offerPrint`, a second button records the payment and asks for the
-// receipt to be printed (onRecorded's `print` is true), so printing is a
-// choice rather than a step every payment has to go through.
+// With `offerPrint`, a "Record and print" button records the payment and asks
+// for the receipt to be printed (onRecorded's `print` is true), so printing is
+// a choice rather than a step every payment has to go through. It sits before
+// the submit button, which stays the primary action.
 // ─────────────────────────────────────────
 
 import { useRef, useState, type FormEvent } from "react";
@@ -73,7 +74,7 @@ interface PaymentFormProps {
   targets: PaymentTarget[];
   defaultTarget?: string;
   submitLabel?: string;
-  /** Adds a "Record and print" button beside the submit button. */
+  /** Adds a "Record and print" button before the submit button. */
   offerPrint?: boolean;
   onRecorded: (payment: PaymentRecord, print: boolean) => void;
   onCancel?: () => void;
@@ -98,13 +99,24 @@ export default function PaymentForm({
   const [notes, setNotes] = useState("");
   // Which button sent the form, so the receipt prints only when asked. The
   // ref is read when the form is sent (the click sets it just before); the
-  // state only drives the busy label. Enter counts as the plain button.
+  // state only decides which button shows the loading dots. Enter counts as
+  // the button that records without printing.
   const printRef = useRef(false);
   const [printAfter, setPrintAfter] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   function choose(print: boolean) {
     printRef.current = print;
     setPrintAfter(print);
+  }
+
+  // "Record and print" is a plain button, not a submit button. Pressing Enter
+  // in a field sends the form through its first submit button, and that must
+  // stay the button that records without printing. requestSubmit sends the
+  // form the same way a submit button does, field checks included.
+  function recordAndPrint() {
+    choose(true);
+    formRef.current?.requestSubmit();
   }
 
   const amountValue = Number(amount);
@@ -139,7 +151,7 @@ export default function PaymentForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
       <PanelField
         label={`Amount (${currency === "NGN" ? "₦" : "$"})`}
         htmlFor="payment-amount"
@@ -237,27 +249,42 @@ export default function PaymentForm({
         </p>
       )}
 
-      <div className="flex flex-wrap justify-end gap-2">
-        {onCancel && <FeesButton onClick={onCancel}>Cancel</FeesButton>}
-        <FeesButton
-          type="submit"
-          tone={offerPrint ? "plain" : "primary"}
-          disabled={!canSubmit}
-          onClick={() => choose(false)}
-        >
-          {record.isPending && !printAfter ? "Recording…" : submitLabel}
-        </FeesButton>
-        {offerPrint && (
-          <FeesButton
-            type="submit"
-            tone="primary"
-            disabled={!canSubmit}
-            onClick={() => choose(true)}
-          >
-            <Printer size={14} />
-            {record.isPending && printAfter ? "Recording…" : "Record and print"}
+      {/* One line on every screen size, in this order: Cancel, Record and
+          print, then the submit button, which is the primary action. With
+          three buttons, `tight` trims their side padding on a phone so they
+          fit side by side. */}
+      <div className="flex justify-end gap-2">
+        {onCancel && (
+          <FeesButton onClick={onCancel} tight={offerPrint}>
+            Cancel
           </FeesButton>
         )}
+        {offerPrint && (
+          <FeesButton
+            tone="plain"
+            tight
+            disabled={!canSubmit}
+            loading={record.isPending && printAfter}
+            onClick={recordAndPrint}
+          >
+            {/* The icon only decorates the label, so it is hidden on the
+                narrowest phones (under 360px) to keep the three buttons on one
+                line. */}
+            <Printer size={14} className="hidden shrink-0 min-[360px]:block" />
+            {/* Kept on one line so this button stays the height of the others. */}
+            <span className="whitespace-nowrap">Record and print</span>
+          </FeesButton>
+        )}
+        <FeesButton
+          type="submit"
+          tone="primary"
+          tight={offerPrint}
+          disabled={!canSubmit}
+          loading={record.isPending && !printAfter}
+          onClick={() => choose(false)}
+        >
+          {submitLabel}
+        </FeesButton>
       </div>
     </form>
   );
