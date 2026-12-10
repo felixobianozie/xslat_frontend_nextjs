@@ -93,19 +93,21 @@ export default function BroadsheetCognitiveView({
     return students.filter((s) => matchesPersonSearch(s, searchQuery));
   }, [students, searchQuery]);
 
-  // Overall total of each student, for sorting: the academic total.
-  const totals = useMemo(() => {
-    const byId: Record<string, number> = {};
+  // Each student's academic total and class position, for sorting.
+  const { totals, positions } = useMemo(() => {
+    const totalsById: Record<string, number> = {};
+    const positionsById: Record<string, number> = {};
     for (const [studentId, result] of Object.entries(classResult.students)) {
-      byId[studentId] = result.total_score;
+      totalsById[studentId] = result.total_score;
+      positionsById[studentId] = result.position;
     }
-    return byId;
+    return { totals: totalsById, positions: positionsById };
   }, [classResult]);
 
   // The students in the order chosen with the Sort button.
   const sortedStudents = useMemo(
-    () => sortStudents(visibleStudents, sort, totals),
-    [visibleStudents, sort, totals],
+    () => sortStudents(visibleStudents, sort, totals, positions),
+    [visibleStudents, sort, totals, positions],
   );
 
   if (!arm) return null;

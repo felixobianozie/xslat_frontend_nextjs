@@ -43,6 +43,11 @@
 //  - A row's menu offers Assign Subjects and Unassign Subjects, which open
 //    StaffSubjectsPanel for that one staff member in the current term.
 //
+// Class teacher:
+//  - A row's menu offers Assign Class Teacher, which opens
+//    StaffClassTeacherPanel to make that one staff member the Class Teacher
+//    or Assistant Class Teacher of a class arm in the current term.
+//
 // Action menus:
 //  - A row's menu opens downward and can reach below the last row, so empty
 //    space under the list lets the page scroll far enough to show all of it.
@@ -100,6 +105,7 @@ import FilterPanel, {
 import ResultCount from "../../components/Resultcount";
 import StaffEmploymentPanel from "./Staffemploymentpanel";
 import StaffSubjectsPanel from "./Staffsubjectspanel";
+import StaffClassTeacherPanel from "./Staffclassteacherpanel";
 import type { SubjectsMode } from "../staffsubjects";
 import StaffStatusBadge from "./Staffstatusbadge";
 import {
@@ -348,6 +354,13 @@ export default function StaffList({ initialData }: StaffListProps) {
     mode: SubjectsMode;
     target: StaffPortfolio | null;
   }>({ show: false, session: 0, mode: "assign", target: null });
+  // The class teacher panel, for one staff member at a time, with the same
+  // `session` rule as the subjects panel.
+  const [classTeacherPanel, setClassTeacherPanel] = useState<{
+    show: boolean;
+    session: number;
+    target: StaffPortfolio | null;
+  }>({ show: false, session: 0, target: null });
   // The invitation dialog being shown (change email / revoke), if any
   const [inviteDialog, setInviteDialog] = useState<{
     kind: "email" | "revoke";
@@ -555,6 +568,18 @@ export default function StaffList({ initialData }: StaffListProps) {
     setSubjectsPanel((previous) => ({ ...previous, show: false }));
   }
 
+  function openClassTeacherPanel(target: StaffPortfolio) {
+    setClassTeacherPanel((previous) => ({
+      show: true,
+      session: previous.session + 1,
+      target,
+    }));
+  }
+
+  function closeClassTeacherPanel() {
+    setClassTeacherPanel((previous) => ({ ...previous, show: false }));
+  }
+
   // ── Resend invitation ──────────────────────────────────────────────────────
   // Gives the invitation a new code and a fresh 24-hour expiry, reactivates the
   // portfolio if it was revoked, and emails the invitation again.
@@ -602,6 +627,8 @@ export default function StaffList({ initialData }: StaffListProps) {
         onSetEmployment={() => openEmploymentPanel([portfolio], false)}
         canAssignSubjects={portfolio.status === "active"}
         onAssignSubjects={() => openSubjectsPanel(portfolio, "assign")}
+        canAssignClassTeacher={portfolio.status === "active"}
+        onAssignClassTeacher={() => openClassTeacherPanel(portfolio)}
         onUnassignSubjects={() => openSubjectsPanel(portfolio, "unassign")}
         onResendInvite={() => resendInvite(portfolio.id)}
         onChangeInviteEmail={() =>
@@ -642,7 +669,8 @@ export default function StaffList({ initialData }: StaffListProps) {
             showCreatePanel ||
             rolesPanel.show ||
             employmentPanel.show ||
-            subjectsPanel.show
+            subjectsPanel.show ||
+            classTeacherPanel.show
               ? "w-0 opacity-0 h-0"
               : "w-full opacity-100"
           }`}
@@ -1162,6 +1190,14 @@ export default function StaffList({ initialData }: StaffListProps) {
           target={subjectsPanel.target}
           onClose={closeSubjectsPanel}
           onApplied={closeSubjectsPanel}
+        />
+
+        {/* ── Class teacher slide-in panel ──────────────────────────────── */}
+        <StaffClassTeacherPanel
+          show={classTeacherPanel.show}
+          session={classTeacherPanel.session}
+          target={classTeacherPanel.target}
+          onClose={closeClassTeacherPanel}
         />
 
         {/* ── Employment slide-in panel ─────────────────────────────────── */}

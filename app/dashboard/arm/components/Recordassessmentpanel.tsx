@@ -12,9 +12,19 @@
 //     with a numbered avatar, name, running total, and a grid of touch-friendly
 //     score tiles — one per unit. Chosen to eliminate horizontal scrolling on
 //     phones while keeping every field one thumb-tap away.
-//   - md and up: original table layout is preserved unchanged.
+//   - md and up: table layout, one row per student, with a narrow last
+//     column for the row's Mark Absent button.
 //   Both layouts share the same state, handlers, validation, and totals
 //   calculation — only the presentation differs.
+//
+// Mark Absent:
+//   Each student has a "−" button (MarkAbsentButton) that sets every EMPTY
+//   score field of that student to -1. Fields that already hold a value
+//   (including 0, -1, or a value still flagged as invalid) are left as they
+//   are. When the student has no empty field, the button is shown disabled
+//   with the reason. It is hidden until one of that student's score fields
+//   is focused, so it can't be clicked by mistake. Like any edit, nothing is
+//   saved until Save is pressed.
 //
 // Offering-students rule (from the backend):
 //   A student in an arm offers a subject iff the subject is linked to the arm
@@ -50,8 +60,7 @@
 //
 //   Only edited rows are included, and within each edited row only cells the
 //   user actually filled in are sent — empty cells are omitted so the backend
-//   leaves any existing score in place. This prevents silent overwrites that
-//   the previous flat-array implementation was prone to.
+//   leaves any existing score in place and never overwrites it with nothing.
 //
 // Empty states:
 //   - cognitive_assessment_format missing on the arm  → arm config incomplete
@@ -59,7 +68,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { ChangeEvent, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, Eye, Save } from "lucide-react";
+import { ChevronLeft, Eye, Minus, Save } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 
@@ -257,6 +266,31 @@ export default function RecordAssessmentPanel({
     setRowData((prev) => {
       const existing = prev[studentId] ?? {};
       return { ...prev, [studentId]: { ...existing, [unitId]: parsed } };
+    });
+    setTouched((prev) => new Set(prev).add(studentId));
+  }
+
+  // Whether the student has at least one empty score field.
+  function hasEmptyField(studentId: string): boolean {
+    const row = rowData[studentId] ?? {};
+    return units.some(
+      (unit) => row[unit.id] === "" || row[unit.id] === undefined,
+    );
+  }
+
+  // Sets the student's empty score fields to -1 (absent). Fields that already
+  // hold a value are kept. The row is marked as edited only when at least one
+  // field was filled, so a student with no empty field is not saved again.
+  function handleMarkEmptyAbsent(studentId: string) {
+    if (!hasEmptyField(studentId)) return;
+    setRowData((prev) => {
+      const row = { ...(prev[studentId] ?? {}) };
+      for (const unit of units) {
+        if (row[unit.id] === "" || row[unit.id] === undefined) {
+          row[unit.id] = -1;
+        }
+      }
+      return { ...prev, [studentId]: row };
     });
     setTouched((prev) => new Set(prev).add(studentId));
   }
@@ -499,6 +533,11 @@ export default function RecordAssessmentPanel({
                             {total}
                           </div>
                         </div>
+                        <MarkAbsentButton
+                          studentName={personName(student)}
+                          hasEmptyField={hasEmptyField(student.id)}
+                          onClick={() => handleMarkEmptyAbsent(student.id)}
+                        />
                       </div>
 
                       {/* Score tiles — one per cognitive unit */}
@@ -575,7 +614,7 @@ export default function RecordAssessmentPanel({
                 })}
               </div>
 
-              {/* ── Desktop / tablet: original table (unchanged) ───────── */}
+              {/* ── Desktop / tablet: table ─────────────────────────────── */}
               <div className="hidden md:block overflow-x-auto p-5">
                 <table className="w-full text-xs min-w-150">
                   <thead>
@@ -603,6 +642,10 @@ export default function RecordAssessmentPanel({
                           </span>
                         </div>
                       </th>
+                      {/* Mark Absent column */}
+                      <th className="py-3 pl-2 w-12">
+                        <span className="sr-only">Actions</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-50">
@@ -627,7 +670,10 @@ export default function RecordAssessmentPanel({
                           // name, public_id) light up in violet so the user
                           // can tell at a glance which student they're
                           // editing. Pure CSS — no extra React state.
-                          className="group transition-colors hover:bg-slate-50/40 focus-within:bg-violet-50/50"
+                          // The grey hover shade applies only to rows without
+                          // focus; otherwise the mouse resting on the row just
+                          // clicked would hide the violet tint.
+                          className="group transition-colors hover:not-focus-within:bg-slate-50/40 focus-within:bg-violet-100/60"
                         >
                           <td className="py-2.5 pr-4 text-slate-500 transition-colors group-focus-within:text-violet-700 group-focus-within:font-semibold">
                             {index + 1}
@@ -685,7 +731,7 @@ export default function RecordAssessmentPanel({
                                     // peer so the sibling error span can react
                                     // to focus. Spinner arrows hidden via
                                     // arbitrary selectors (WebKit + Firefox).
-                                    className={`peer w-16 text-center px-2 py-1 text-xs text-slate-600 border rounded-lg outline-none transition-all bg-white border-slate-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [-moz-appearance:textfield] ${
+                                    className={`peer w-20 h-9 text-center px-2 text-sm text-slate-600 border rounded-lg outline-none transition-all bg-white border-slate-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [-moz-appearance:textfield] ${
                                       error
                                         ? "focus:border-red-300 focus:ring-2 focus:ring-red-100"
                                         : "focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
@@ -709,8 +755,15 @@ export default function RecordAssessmentPanel({
                               </td>
                             );
                           })}
-                          <td className="py-2.5 px-2 text-center font-semibold text-violet-700 bg-violet-50/40 transition-colors group-focus-within:bg-violet-100">
+                          <td className="py-2.5 px-2 text-center font-semibold text-violet-700 bg-violet-50/40 transition-colors group-focus-within:bg-violet-200/60">
                             {total}
+                          </td>
+                          <td className="py-2.5 pl-2 text-center">
+                            <MarkAbsentButton
+                              studentName={personName(student)}
+                              hasEmptyField={hasEmptyField(student.id)}
+                              onClick={() => handleMarkEmptyAbsent(student.id)}
+                            />
                           </td>
                         </tr>
                       );
@@ -729,10 +782,10 @@ export default function RecordAssessmentPanel({
               the two stack so the status is always readable above the
               buttons.
 
-              Note: the outer card had its `overflow-hidden` removed —
-              `position: sticky` needs an ancestor that doesn't clip it —
-              so the header and this footer now carry their own rounded
-              corners to preserve the card's rounded look. */}
+              The outer card has no `overflow-hidden`, because
+              `position: sticky` needs an ancestor that doesn't clip it, so
+              the header and this footer carry their own rounded corners to
+              keep the card's rounded look. */}
           <div className="sticky bottom-0 z-10 bg-slate-50/95 backdrop-blur-sm border-t border-slate-200 rounded-b-2xl px-4 md:px-5 py-3 md:py-4 shadow-[0_-4px_12px_-6px_rgba(15,23,42,0.08)]">
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
               {/* Status area — a small coloured dot carries the state
@@ -810,6 +863,67 @@ export default function RecordAssessmentPanel({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+// ── MarkAbsentButton ─────────────────────────────────────────────────────────
+// The "−" button that marks a student absent in their empty score fields.
+// It sits inside the student's row or card, which is a Tailwind `group`:
+//   - `invisible group-focus-within:visible` hides it until one of the
+//     student's score fields (or the button itself) has focus. Its space
+//     stays reserved, so nothing moves when it appears.
+//   - The tooltip follows the button and is styled with `peer-*`, so it
+//     shows only while the button itself is hovered or keyboard-focused.
+// The button is 36px square in both layouts, rose-tinted at rest and a
+// deeper rose on hover and keyboard focus.
+//
+// With no empty field, the button is disabled through `aria-disabled`
+// rather than `disabled`: it looks muted and a click does nothing, but it
+// can still be focused, so keyboard and screen-reader users also get the
+// reason from its tooltip and label.
+//
+// Pressing the button keeps focus on the score field (preventDefault on
+// mouse down). Without that, browsers that don't focus a clicked button
+// (Safari) would hide the button between press and release, and the click
+// would be lost.
+function MarkAbsentButton({
+  studentName,
+  hasEmptyField,
+  onClick,
+}: {
+  studentName: string;
+  hasEmptyField: boolean;
+  onClick: () => void;
+}) {
+  const tooltip = hasEmptyField
+    ? "Mark empty fields absent"
+    : "No empty fields to mark absent";
+
+  return (
+    <div className="relative shrink-0 invisible group-focus-within:visible">
+      <button
+        type="button"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => {
+          if (hasEmptyField) onClick();
+        }}
+        aria-disabled={!hasEmptyField}
+        aria-label={`${tooltip}: ${studentName}`}
+        className={`peer w-9 h-9 inline-flex items-center justify-center rounded-lg border transition-colors focus:outline-none focus-visible:ring-2 ${
+          hasEmptyField
+            ? "cursor-pointer border-rose-200 bg-rose-50 text-rose-600 hover:border-rose-300 hover:bg-rose-100 hover:text-rose-700 focus-visible:border-rose-300 focus-visible:bg-rose-100 focus-visible:text-rose-700 focus-visible:ring-rose-100"
+            : "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-300 focus-visible:ring-slate-200"
+        }`}
+      >
+        <Minus size={16} strokeWidth={2.5} />
+      </button>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute bottom-full right-0 mb-1.5 whitespace-nowrap rounded-md bg-slate-800 px-2 py-1 text-[10px] font-medium text-white shadow-sm invisible peer-hover:visible peer-focus-visible:visible"
+      >
+        {tooltip}
+      </span>
     </div>
   );
 }

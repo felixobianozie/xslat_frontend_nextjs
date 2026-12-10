@@ -24,9 +24,10 @@ import DropdownPanel from "../../../components/Dropdownpanel";
 import TableLoader from "../../../components/Tableloader";
 import { useBroadsheetDetails } from "../context/BroadsheetDetailsProvider";
 import {
-  BROADSHEET_SORT_OPTIONS,
   DEFAULT_BROADSHEET_SORT,
   type BroadsheetSort,
+  sortForTable,
+  sortOptionsForTable,
 } from "../broadsheetsort";
 import BroadsheetRecordSelector, {
   type BroadsheetView,
@@ -50,9 +51,16 @@ export default function BroadsheetDetail() {
   const [sort, setSort] = useState<BroadsheetSort>(DEFAULT_BROADSHEET_SORT);
   const [sortOpen, setSortOpen] = useState(false);
   const sortTriggerRef = useRef<HTMLButtonElement>(null);
+
+  // Only the academic table has class positions. On the behaviour and skills
+  // tables the position options are left out of the menu, and a position
+  // sort shows as the default order there; `sort` itself is kept, so the
+  // academic table and the printout return to it.
+  const tableHasPositions = view === "cognitive";
+  const shownSort = sortForTable(sort, tableHasPositions);
+  const sortOptions = sortOptionsForTable(tableHasPositions);
   const activeSortLabel =
-    BROADSHEET_SORT_OPTIONS.find((option) => option.value === sort)?.label ??
-    "Sort";
+    sortOptions.find((option) => option.value === shownSort)?.label ?? "Sort";
 
   // Ref attached to the hidden PrintableBroadsheet. react-to-print uses this
   // to clone the subtree into a print window. The v3+ API uses `contentRef`
@@ -120,8 +128,9 @@ export default function BroadsheetDetail() {
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Sort — overall total or gender. Applies to every table and to
-                what is printed. */}
+            {/* Sort — class position, overall total or gender. Applies to
+                every table and to what is printed (position on the academic
+                table and the printout only). */}
             <div className="relative">
               <button
                 ref={sortTriggerRef}
@@ -130,7 +139,7 @@ export default function BroadsheetDetail() {
                 aria-haspopup="menu"
                 aria-expanded={sortOpen}
                 className={`cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 text-xs border rounded-xl transition-colors ${
-                  sort !== DEFAULT_BROADSHEET_SORT
+                  shownSort !== DEFAULT_BROADSHEET_SORT
                     ? "border-violet-400 bg-violet-50 text-violet-700"
                     : "border-slate-200 bg-white text-slate-700 hover:border-violet-300 hover:bg-violet-50"
                 }`}
@@ -149,8 +158,8 @@ export default function BroadsheetDetail() {
                 label="Sort students"
               >
                 <div className="py-1">
-                  {BROADSHEET_SORT_OPTIONS.map((option) => {
-                    const isActive = sort === option.value;
+                  {sortOptions.map((option) => {
+                    const isActive = shownSort === option.value;
                     return (
                       <button
                         key={option.value}

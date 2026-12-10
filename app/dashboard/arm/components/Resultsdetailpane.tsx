@@ -8,12 +8,13 @@
 //   2. Term header
 //   3. Prev / Next student navigation
 //   4. Selected student's full name
-//   5. Summary stats card (class avg, student avg, position, decision)
-//   6. The active filter's content view
-//
-// Phase 1 implements only the ACADEMICS view. The other three filters (BEHAVIOURS,
-// SKILLS, GENERAL) render a clearly-labelled placeholder so the navigation is
-// usable while Phase 2 fills them in.
+//   5. Summary stats card (class average, student average, position,
+//      decision, then gender, total and grade summary)
+//   6. The active filter's view: ACADEMICS (ResultsAcademicsView),
+//      BEHAVIOURS and SKILLS (ResultsTraitsGridView), or GENERAL
+//      (ResultsGeneralView). A loader shows instead while the arm detail or
+//      the class results are still loading.
+//   7. Prev / Next student navigation at the bottom
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -24,6 +25,7 @@ import ResultsTraitsGridView from "./Resultstraitsgridview";
 import ResultsGeneralView from "./Resultsgeneralview";
 import { ResultsFilterKey } from "./Resultsfilter";
 import { personName } from "@/lib/Personname";
+import { ordinal } from "@/lib/Ordinal";
 
 interface ResultsDetailPaneProps {
   student: ArmStudent;
@@ -191,6 +193,8 @@ export default function ResultsDetailPane({
             <ResultsGeneralView
               student={student}
               studentResult={studentResult}
+              classAverage={classResult.class_average}
+              population={classResult.student_population}
             />
           )}
         </>
@@ -454,11 +458,4 @@ function Stat({
       </div>
     </div>
   );
-}
-
-// 1 → "1st", 2 → "2nd", 11 → "11th", etc.
-function ordinal(n: number): string {
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }

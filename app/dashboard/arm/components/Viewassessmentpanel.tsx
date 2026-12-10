@@ -12,7 +12,11 @@
 //     with a numbered avatar, name, running total, and a grid of read-only
 //     score tiles — one per unit. Chosen to eliminate horizontal scrolling
 //     on phones so a supervisor can eyeball scores without swiping sideways.
-//   - md and up: original table layout is preserved unchanged.
+//   - md and up: table layout, one row per student. Rows alternate between
+//     no shade and a light grey, with a thin line between them and a light
+//     violet highlight under the mouse, so the eye can follow one student's
+//     scores across the row. The panel has no background of its own and sits
+//     on the dashboard's slate-50 page, so the alternate shade is slate-100.
 //   Both layouts share the same lookup (`scoresByStudent`) and totals
 //   calculation — only the presentation differs.
 //
@@ -337,7 +341,7 @@ export default function ViewAssessmentPanel({
                 })}
               </div>
 
-              {/* ── Desktop / tablet: original table (unchanged) ───────── */}
+              {/* ── Desktop / tablet: table ─────────────────────────────── */}
               <div className="hidden md:block overflow-x-auto p-5">
                 <table className="w-full text-xs min-w-150">
                   <thead>
@@ -367,7 +371,7 @@ export default function ViewAssessmentPanel({
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-50">
+                  <tbody className="divide-y divide-slate-200">
                     {offeringStudents.map((student, index) => {
                       const scoreByUnit = scoresByStudent[student.id] ?? {};
                       // Sum across the configured units only. Blank cells and -1
@@ -379,7 +383,10 @@ export default function ViewAssessmentPanel({
                         return sum + v;
                       }, 0);
                       return (
-                        <tr key={student.id} className="hover:bg-slate-50/40">
+                        <tr
+                          key={student.id}
+                          className="transition-colors even:bg-slate-100/70 hover:bg-violet-50"
+                        >
                           <td className="py-3 pr-4 text-slate-500">
                             {index + 1}
                           </td>

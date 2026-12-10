@@ -52,6 +52,8 @@
 //  - In both tables a student with no exclusions shows "None", and "—" shows
 //    while the subjects are loading or could not be loaded, so neither is
 //    mistaken for "None". Mobile cards show nothing when there are none.
+//  - Mobile cards carry the same serial number as the desktop S/N column, in
+//    a small pill on each card's top border at the top-left (SerialPill).
 //
 // Change Class remains on the /students module — that flow owns transfers
 // between arms and is not duplicated here. The remove dialog surfaces a
@@ -879,8 +881,10 @@ export default function ClassMembersTab() {
                 </table>
               </div>
 
-              {/* Mobile cards */}
-              <div className="flex flex-col gap-3 md:hidden">
+              {/* Mobile cards. The extra gap and top padding make room for
+                  each card's serial pill, which sits on the card's top
+                  border, half above it. */}
+              <div className="flex flex-col gap-5 pt-1.5 md:hidden">
                 {students.length === 0 ? (
                   <EmptyState
                     variant={appliedSearch ? "search" : "generic"}
@@ -896,11 +900,12 @@ export default function ClassMembersTab() {
                     }
                   />
                 ) : (
-                  students.map((student) => (
+                  students.map((student, index) => (
                     <div
                       key={student.id}
-                      className="bg-white border border-indigo-100 rounded-2xl p-4 shadow-sm flex items-center justify-between gap-3"
+                      className="relative bg-white border border-indigo-100 rounded-2xl p-4 shadow-sm flex items-center justify-between gap-3"
                     >
+                      <SerialPill number={index + 1} />
                       <div className="flex items-center gap-3 min-w-0">
                         <span className="border border-indigo-300 rounded-full p-2 text-slate-500 shrink-0">
                           <UserRound size={14} />
@@ -909,7 +914,14 @@ export default function ClassMembersTab() {
                           <span className="text-sm text-slate-800 truncate">
                             {fullName(student)}
                           </span>
-                          <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                          {/* ID · gender, then the fees tag and the exclusions
+                              indicator, tightly spaced so the line fits beside
+                              the action menu. The two tags need no "·" before
+                              them: each is set apart by its own outline or
+                              icon. If the line ever cannot fit (a very narrow
+                              screen), it wraps rather than running under the
+                              menu. */}
+                          <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[10px] text-slate-400">
                             {student.public_id && (
                               <span className="font-mono">
                                 {student.public_id}
@@ -924,23 +936,18 @@ export default function ClassMembersTab() {
                             {feeStatuses &&
                               !feeStatuses.denied &&
                               feeStatuses.byStudent[student.id] && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <StudentFeeStatus
-                                    statuses={feeStatuses}
-                                    failed={false}
-                                    studentId={student.id}
-                                  />
-                                </>
+                                <StudentFeeStatus
+                                  statuses={feeStatuses}
+                                  failed={false}
+                                  studentId={student.id}
+                                  size="compact"
+                                />
                               )}
                             {exclusionsByStudent.has(student.id) && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <ExclusionCount
-                                  subjects={exclusionsByStudent.get(student.id)}
-                                  size={11}
-                                />
-                              </>
+                              <ExclusionCount
+                                subjects={exclusionsByStudent.get(student.id)}
+                                size={11}
+                              />
                             )}
                           </div>
                         </div>
@@ -1089,10 +1096,13 @@ function StudentFeeStatus({
   statuses,
   failed,
   studentId,
+  size = "default",
 }: {
   statuses?: ArmFeeStatuses;
   failed: boolean;
   studentId: string;
+  // Passed on to the fees pill (compact on the mobile cards).
+  size?: "default" | "compact";
 }) {
   if (failed || !statuses || statuses.denied) {
     const reason = failed
@@ -1111,5 +1121,23 @@ function StudentFeeStatus({
   if (!student || !student.bill_id) {
     return <span className="text-slate-500">No fees</span>;
   }
-  return <FeesStatusPill status={student.status} />;
+  return <FeesStatusPill status={student.status} size={size} />;
+}
+
+// ── SerialPill ───────────────────────────────────────────────────────────────
+// A mobile card's serial number, in a small pill sitting on the card's top
+// border at the top-left (the card is `relative`). The number matches the
+// desktop S/N column.
+//
+// The pill is 20px tall and at least 20px wide, so a one-digit number is a
+// circle and a longer one stretches into a capsule of the same height.
+// `tabular-nums` gives every digit the same width, and the pill grows to the
+// right only, so it never moves toward the card's corner or over the avatar.
+function SerialPill({ number }: { number: number }) {
+  return (
+    <span className="absolute -top-2.5 left-4 inline-flex h-5 min-w-5 items-center justify-center whitespace-nowrap rounded-full border border-indigo-200 bg-white px-1 text-[10px] font-semibold leading-none tabular-nums text-indigo-600">
+      <span className="sr-only">Number </span>
+      {number}
+    </span>
+  );
 }

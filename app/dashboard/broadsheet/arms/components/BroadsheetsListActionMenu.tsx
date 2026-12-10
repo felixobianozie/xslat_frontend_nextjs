@@ -10,7 +10,9 @@
 //
 //   broadsheet === "none"     → only "View" (nothing to approve/revoke yet)
 //   broadsheet === "pending"  → View · Approve · Revoke
-//   broadsheet === "approved" → View · Revoke
+//   broadsheet === "approved" → View · Revoke (only View once the term is
+//                                published: a published term's approved
+//                                broadsheets can't be revoked)
 //   broadsheet === "revoked"  → only "View" (the teacher has to resubmit)
 //
 // The dropdown is rendered into a React portal so it can escape any
@@ -29,6 +31,8 @@ interface BroadsheetsListActionMenuProps {
   armId: string;
   // Current broadsheet status — drives which items appear.
   status: ClassArm["broadsheet"] | undefined;
+  // Whether the arm's term is published.
+  termPublished: boolean;
   onView: () => void;
   onApprove: () => void;
   onRevoke: () => void;
@@ -37,6 +41,7 @@ interface BroadsheetsListActionMenuProps {
 export default function BroadsheetsListActionMenu({
   armId,
   status,
+  termPublished,
   onView,
   onApprove,
   onRevoke,
@@ -91,7 +96,8 @@ export default function BroadsheetsListActionMenu({
 
   // Decide which actions are valid in the current status. View is always shown.
   const canApprove = status === "pending";
-  const canRevoke = status === "pending" || status === "approved";
+  const canRevoke =
+    status === "pending" || (status === "approved" && !termPublished);
 
   return (
     <div className="relative w-fit">

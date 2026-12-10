@@ -7,11 +7,13 @@
 //      hydrates without a loading flash on first paint.
 //   3. Pre-fetching the full session list (with nested terms) so the client's
 //      session/term filter bar renders its dropdowns immediately.
-//   4. Passing all three down to BroadsheetsList.
+//   4. Passing all three down to BroadsheetsList, together with the school's
+//      result-publishing rules from the school detail response.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { Metadata } from "next";
 import { serverAuthFetch } from "@/lib/Serverauthfetch";
+import type { TermResultsStatus } from "@/types/configurations";
 import BroadsheetsList from "./components/BroadsheetsList";
 
 export const metadata: Metadata = {
@@ -34,11 +36,15 @@ export interface ApiEnvelope<T> {
 }
 
 // Term row inside a session-list entry. Matches the field set requested by
-// SessionListView's include_term_fields = ("id", "name", "current") context.
+// SessionListView's include_term_fields context.
 export interface SessionTermItem {
   id: string;
   name: string;
   current: boolean;
+  // Whether the term's results are published: "nota" (no arm approved),
+  // "computing" (at least one arm approved) or "published".
+  results_status: TermResultsStatus;
+  results_published_at: string | null;
 }
 
 // Session-list row. Field set matches SessionListView's include_session_fields
@@ -63,6 +69,16 @@ export interface CurrentTerm {
   session: { id: string; name: string };
 }
 
+// The school settings the Publish Results modal explains to the publisher.
+// SchoolDetailView returns them as `results_publishing`.
+export interface ResultsPublishingRules {
+  // true: every arm must be approved before the term can be published.
+  // false: the term can be published once any arm is approved.
+  require_all_arms_approved_for_publish: boolean;
+  // Whether class and subject teachers can still view results once published.
+  allow_teacher_view_after_publish: boolean;
+}
+
 // ── Local response types ─────────────────────────────────────────────────────
 // SchoolDetailView returns current_term (with nested session) when the school
 // has one configured, or null otherwise.
@@ -76,6 +92,7 @@ interface SchoolDetail {
     abbr: string;
     session: { id: string; name: string };
   } | null;
+  results_publishing: ResultsPublishingRules;
 }
 
 // ── Fetch helpers ────────────────────────────────────────────────────────────
@@ -137,7 +154,7 @@ export default async function BroadsheetsListPage() {
   // Without a current term, arm/list/ can't be called for the default term
   // and the "which period is live" marker downstream has nothing to point at.
   // Render an actionable explanation rather than a stuck page.
-  if (!currentTerm) {
+  if (!school || !currentTerm) {
     return (
       <div className="space-y-6">
         <div>
@@ -180,6 +197,7 @@ export default async function BroadsheetsListPage() {
         }}
         initialArms={initialArms}
         initialSessions={initialSessions}
+        publishingRules={school.results_publishing}
       />
     </div>
   );

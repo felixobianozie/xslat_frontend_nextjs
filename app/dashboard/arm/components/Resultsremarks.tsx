@@ -75,20 +75,20 @@ const COPY = {
 // reword a preset — this is the single source of truth for the picker copy.
 const REMARK_PRESETS = {
   good: [
-    "Excellent performance this term. Keep up the outstanding work and aim even higher next term.",
-    "You have shown remarkable improvement this term. Continue building on this success next term.",
-    "Your participation and positive attitude toward learning are truly commendable. Keep it up next term.",
-    "Your hard work has produced an excellent result. Stay committed and achieve even greater success next term.",
-    "Keep striving for excellence, and maintain this impressive momentum in the coming term.",
-    "Congratulations on your promotion to the next class!",
+    "A really good term. Your hard work is paying off, so keep it going next term.",
+    "You've been consistent all term and it shows. Keep it up.",
+    "You've done very well. With the same effort next term, you could be among the very best in the class.",
+    "Your effort this term shows in every subject. Keep aiming higher.",
+    "Well done! You've earned these results. Stay focused and keep up the good habits.",
+    "You've improved a lot this term, and it shows. Build on this next term.",
   ],
   improve: [
-    "Put in more effort toward your studies to achieve better results next term.",
-    "You can perform much better with improved focus, consistency, and commitment next term.",
-    "Pay closer attention during lessons and complete all assignments to improve your performance next term.",
-    "Stay focused, work harder, and strive for better results in the coming term.",
-    "Repeat the current class.",
-    "Promoted to the next class on trial. Greater dedication and improved performance are expected next term.",
+    "You can do better than this. Revise regularly and ask for help early when something is unclear.",
+    "Some subjects need more of your attention. A little extra practice each day will make a real difference.",
+    "This result doesn't show what you're truly capable of. More steady effort will get you there next term.",
+    "You have the ability, but you need to take your studies more seriously to see better results.",
+    "Listen more closely in class and finish all your assignments. You'll see the difference.",
+    "This term was difficult, but it's not the end. Set small goals for next term and work towards them steadily.",
   ],
 } as const;
 

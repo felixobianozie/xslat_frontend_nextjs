@@ -44,13 +44,15 @@ const PrintableBroadsheet = forwardRef<
 >(function PrintableBroadsheet({ sort = DEFAULT_BROADSHEET_SORT }, ref) {
   const { arm, students, subjects, classResult } = useBroadsheetDetails();
 
-  // Students in the chosen order, by their academic overall total.
+  // Students in the chosen order, by their academic total or class position.
   const sortedStudents = useMemo(() => {
     const totals: Record<string, number> = {};
+    const positions: Record<string, number> = {};
     for (const [studentId, result] of Object.entries(classResult.students)) {
       totals[studentId] = result.total_score;
+      positions[studentId] = result.position;
     }
-    return sortStudents(students, sort, totals);
+    return sortStudents(students, sort, totals, positions);
   }, [students, classResult, sort]);
 
   // Ordered units + subjects — same logic as the on-screen view.

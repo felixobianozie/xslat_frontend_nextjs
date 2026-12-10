@@ -11,7 +11,9 @@
 //   Assign Subjects     (opens the subjects panel to assign; disabled unless
 //                        the staff member is active, since only active staff
 //                        can be assigned)
-//   These four are left out for a removed (soft-deleted) row: the API treats
+//   Assign Class Teacher (opens the class teacher panel; disabled unless the
+//                        staff member is active, for the same reason)
+//   These five are left out for a removed (soft-deleted) row: the API treats
 //   a removed portfolio as not existing, so there is nothing to open.
 //   Unassign Subjects   (opens the subjects panel to unassign; offered for
 //                        every row, so a departed or removed staff member's
@@ -47,6 +49,7 @@ import {
   Briefcase,
   BookPlus,
   BookMinus,
+  UserCheck,
 } from "lucide-react";
 
 interface StaffActionMenuProps {
@@ -62,6 +65,9 @@ interface StaffActionMenuProps {
   // False for a staff member who cannot be assigned subjects (not active).
   canAssignSubjects: boolean;
   onAssignSubjects: () => void;
+  // False for a staff member who cannot be made a class teacher (not active).
+  canAssignClassTeacher: boolean;
+  onAssignClassTeacher: () => void;
   onUnassignSubjects: () => void;
   onResendInvite: () => void;
   onChangeInviteEmail: () => void;
@@ -81,6 +87,8 @@ export default function StaffActionMenu({
   onSetEmployment,
   canAssignSubjects,
   onAssignSubjects,
+  canAssignClassTeacher,
+  onAssignClassTeacher,
   onUnassignSubjects,
   onResendInvite,
   onChangeInviteEmail,
@@ -218,6 +226,16 @@ export default function StaffActionMenu({
                   disabledReason="Only active staff can be assigned subjects"
                   onClick={() => {
                     onAssignSubjects();
+                    setOpen(false);
+                  }}
+                />
+                <MenuItem
+                  icon={<UserCheck size={13} />}
+                  label="Assign Class Teacher"
+                  disabled={!canAssignClassTeacher}
+                  disabledReason="Only active staff can be assigned as class teachers"
+                  onClick={() => {
+                    onAssignClassTeacher();
                     setOpen(false);
                   }}
                 />

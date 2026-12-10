@@ -13,12 +13,15 @@
 //      each affective score, grade, and band remark and correct any wrong
 //      value without leaving the General view.
 //   3. Skills — same shape for psychomotor traits, also editable in place.
-//   4. Teacher's Comment editor.
-//   5. Principal's Comment editor.
+//   4. Remark guide (ResultsRemarkGuide) — the student's name, average,
+//      position, decision, grade summary, and strongest / weakest subjects,
+//      shown once, directly above the comments, so both can be written
+//      without scrolling back to the figures.
+//   5. Teacher's Comment editor.
+//   6. Principal's Comment editor.
 //
-// The summary stats card directly above this view (in ResultsDetailPane) still
-// shows class average, student average, position, and decision at a glance; the
-// academics block here is the full breakdown.
+// The summary stats card at the top of the pane (in ResultsDetailPane) shows
+// the same headline figures; the academics block here is the full breakdown.
 //
 // Sub-sections are rendered via the same dedicated view components used by the
 // ACADEMICS / BEHAVIOURS / SKILLS filters so the visual shape and edit flow
@@ -27,17 +30,23 @@
 
 import { useArmDetails } from "../context/Armdetailsprovider";
 import ResultsAcademicsView from "./Resultsacademicsview";
+import ResultsRemarkGuide from "./Resultsremarkguide";
 import ResultsRemarks from "./Resultsremarks";
 import ResultsTraitsGridView from "./Resultstraitsgridview";
 
 interface ResultsGeneralViewProps {
   student: ArmStudent;
   studentResult: StudentAssessmentResult | undefined;
+  // From the class compute payload, for the remark guide.
+  classAverage: number;
+  population: number;
 }
 
 export default function ResultsGeneralView({
   student,
   studentResult,
+  classAverage,
+  population,
 }: ResultsGeneralViewProps) {
   const { arm } = useArmDetails();
 
@@ -69,11 +78,20 @@ export default function ResultsGeneralView({
       />
 
       {/* ── Remarks ──────────────────────────────────────────────────── */}
-      <ResultsRemarks
-        kind="teacher"
-        student={student}
-        existingRemark={studentResult?.teachers_remark ?? ""}
-      />
+      {/* The guide sits close to the Teacher's Comment it introduces. */}
+      <div className="flex flex-col gap-3">
+        <ResultsRemarkGuide
+          student={student}
+          studentResult={studentResult}
+          classAverage={classAverage}
+          population={population}
+        />
+        <ResultsRemarks
+          kind="teacher"
+          student={student}
+          existingRemark={studentResult?.teachers_remark ?? ""}
+        />
+      </div>
       <ResultsRemarks
         kind="supervisor"
         student={student}

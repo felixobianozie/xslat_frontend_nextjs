@@ -11,8 +11,9 @@
 // Layout:
 //   - Session / Term filter row (real dropdowns; see below).
 //   - Term-level progress strip + school pin-usage rollup, side by side.
-//   - Toolbar with search and either the Publish button (current term) or
-//     a Published tag (previous terms).
+//   - Toolbar with search and the term's publish control: the Publish
+//     button (current term, not yet published), or a Published / Not
+//     published tag.
 //   - Desktop: table.   Mobile: stacked cards.
 //
 // Data layer:
@@ -37,17 +38,25 @@
 //   - The school's live session and term are tagged "Current" inside the
 //     dropdowns so the admin can distinguish the live period from history.
 //
+// Publish state:
+//   - Each term's results_status comes with the sessions list. A term is
+//     published when it is "published".
+//   - Publishing is a current-term action. The Publish button shows only
+//     for the current term while it is unpublished, and opens
+//     BroadsheetPublishModal. A published term shows a "Published" tag; an
+//     unpublished previous term (a term with no arms, or one never made
+//     current) shows "Not published".
+//   - The progress strip shows "Published" (with the date) for a published
+//     term and "Not Published" for an unpublished previous term.
+//   - Once the term is published, an approved arm's broadsheet can no longer
+//     be revoked, so its action menu offers only View.
+//
 // Previous-term behaviour (read-only):
 //   - A previous term is any selected term whose id doesn't match the
-//     school's current term id. On such a selection:
-//       · The Publish Results button in the toolbar is replaced with a
-//         static "Published" tag — publishing is only a current-term action.
-//       · The row action menu (Approve / Revoke / View) is hidden on every
-//         row, both in the desktop table and the mobile cards. The row
-//         name remains a link into the arm's broadsheet detail so viewing
-//         is still one tap away.
-//       · The term progress strip switches its readiness pill to a green
-//         "Published" pill instead of the current-term readiness ladder.
+//     school's current term id. On such a selection the row action menu
+//     (Approve / Revoke / View) is hidden on every row, both in the desktop
+//     table and the mobile cards. The row name remains a link into the
+//     arm's broadsheet detail so viewing is still one tap away.
 //   - Approve / Revoke never dispatch against a past term because their
 //     entry point (the action menu) doesn't render at all in that state.
 //
@@ -63,6 +72,7 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   CheckCircle2,
+  CircleDashed,
   Eye,
   Globe,
   KeyRound,
@@ -81,9 +91,16 @@ import BroadsheetsListActionMenu from "./BroadsheetsListActionMenu";
 import BroadsheetAdminActionModal, {
   type BroadsheetAdminAction,
 } from "./BroadsheetAdminActionModal";
-import BroadsheetPublishModal from "./BroadsheetPublishModal";
+import BroadsheetPublishModal, {
+  type PublishModalArm,
+} from "./BroadsheetPublishModal";
 import SessionTermFilterBar from "./SessionTermFilterBar";
-import type { ApiEnvelope, CurrentTerm, SessionListItem } from "../page";
+import type {
+  ApiEnvelope,
+  CurrentTerm,
+  ResultsPublishingRules,
+  SessionListItem,
+} from "../page";
 
 // ── Types ────────────────────────────────────────────────────────────────
 // Shape returned by GET pins/stats/school/ when a SchoolTermResultStat row
@@ -128,12 +145,16 @@ interface BroadsheetsListProps {
   /** Pre-fetched sessions envelope (with nested terms). Powers the filter
    *  bar dropdowns without a client-side fetch delay. */
   initialSessions: ApiEnvelope<SessionListItem[]> | null;
+  /** The school's result-publishing settings, explained in the Publish
+   *  Results modal. */
+  publishingRules: ResultsPublishingRules;
 }
 
 export default function BroadsheetsList({
   currentTerm,
   initialArms,
   initialSessions,
+  publishingRules,
 }: BroadsheetsListProps) {
   const router = useRouter();
   const { clientAuthFetch } = useClientAuthFetch();
@@ -266,6 +287,13 @@ export default function BroadsheetsList({
   // this single derived flag.
   const isPreviousTerm = selectedTermId !== currentTerm.id;
 
+  // The selected term's row in the sessions list, which carries its
+  // results status. Undefined while the sessions list is loading.
+  const selectedTerm = sessions
+    .flatMap((session) => session.terms)
+    .find((term) => term.id === selectedTermId);
+  const isPublished = selectedTerm?.results_status === "published";
+
   // Apply text search. No other narrowing filters remain in this toolbar.
   const visibleArms = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -340,6 +368,8 @@ export default function BroadsheetsList({
           allApproved={termStats.allApproved}
           isPending={isPending}
           isPreviousTerm={isPreviousTerm}
+          isPublished={isPublished}
+          publishedAt={selectedTerm?.results_published_at ?? null}
         />
         <SchoolAccessCard
           stat={schoolAccessStat}
@@ -347,10 +377,11 @@ export default function BroadsheetsList({
         />
       </div>
 
-      {/* ── Toolbar ─ Search + Publish / Published ─────────────────────────
+      {/* ── Toolbar ─ Search + publish control ────────────────────────────
           Search stacks above the trailing control on mobile and sits inline
-          on sm+. Current term shows the Publish button; previous terms show
-          a static Published tag in its place. */}
+          on sm+. A published term shows the Published tag; an unpublished
+          previous term shows Not published; the unpublished current term
+          shows the Publish button. */}
       <div className="flex flex-col sm:flex-row gap-2 mb-6">
         {/* Search */}
         <div className="relative flex-1">
@@ -367,15 +398,13 @@ export default function BroadsheetsList({
           />
         </div>
 
-        {isPreviousTerm ? (
-          // Previous term: the term's results are already published. Replace
-          // the action with a static tag so the toolbar still balances the
-          // search field and the read-only state reads clearly.
+        {isPublished ? (
           <PublishedTag />
+        ) : isPreviousTerm ? (
+          <NotPublishedTag />
         ) : (
-          // Current term: Publish Term Results opens BroadsheetPublishModal.
-          // Always enabled here; the modal explains the action and the
-          // backend enforces its own preconditions.
+          // Always clickable: the modal shows whether the term can be
+          // published yet and why not.
           <button
             type="button"
             onClick={() => setPublishModalOpen(true)}
@@ -469,6 +498,7 @@ export default function BroadsheetsList({
                           <BroadsheetsListActionMenu
                             armId={arm.id}
                             status={arm.broadsheet}
+                            termPublished={isPublished}
                             onView={() => handleView(arm)}
                             onApprove={() => handleApprove(arm)}
                             onRevoke={() => handleRevoke(arm)}
@@ -519,6 +549,7 @@ export default function BroadsheetsList({
                         <BroadsheetsListActionMenu
                           armId={arm.id}
                           status={arm.broadsheet}
+                          termPublished={isPublished}
                           onView={() => handleView(arm)}
                           onApprove={() => handleApprove(arm)}
                           onRevoke={() => handleRevoke(arm)}
@@ -556,13 +587,22 @@ export default function BroadsheetsList({
       )}
 
       {/* ── Publish Term Results modal ─────────────────────────────────────
-          Surfaces the irreversibility of publishing and shows the current
-          approval counts so the admin sees where they are in the cycle. */}
+          Opens only from the current term's Publish button, so `arms` is
+          the current term's arms. */}
       {publishModalOpen && (
         <BroadsheetPublishModal
-          approvedCount={termStats.approved}
-          pendingCount={termStats.pending}
-          totalCount={termStats.total}
+          termId={currentTerm.id}
+          termLabel={`${currentTerm.name} · ${currentTerm.session.name}`}
+          arms={arms.map(
+            (arm): PublishModalArm => ({
+              id: arm.id,
+              label: formatArm(arm),
+              status: arm.broadsheet,
+            }),
+          )}
+          isLoadingArms={isPending}
+          armsLoadFailed={isError}
+          rules={publishingRules}
           onClose={() => setPublishModalOpen(false)}
         />
       )}
@@ -572,9 +612,8 @@ export default function BroadsheetsList({
 
 // ── PublishedTag ─────────────────────────────────────────────────────────
 // Static "Published" pill shown in the toolbar in place of the Publish
-// Results button when a previous term is selected. Sized to match the
-// button's footprint so the toolbar layout stays balanced across the
-// current/previous switch. Uses the same green language as the TermResults
+// Results button when the selected term is published. Sized to match the
+// button's footprint so the toolbar layout stays balanced. Uses the same green language as the TermResults
 // indicator on the single-arm broadsheet page so the "published" state
 // reads the same everywhere in the feature.
 function PublishedTag() {
@@ -590,11 +629,28 @@ function PublishedTag() {
   );
 }
 
+// ── NotPublishedTag ──────────────────────────────────────────────────────
+// Static "Not published" pill shown in the toolbar for a previous term whose
+// results were never published (a term with no arms, or a term that was
+// never made current). Same footprint as PublishedTag.
+function NotPublishedTag() {
+  return (
+    <div
+      className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 text-slate-600 whitespace-nowrap"
+      role="status"
+      aria-label="Term results are not published"
+    >
+      <CircleDashed size={12} />
+      <span>Not published</span>
+    </div>
+  );
+}
+
 // ── TermProgressStrip ─────────────────────────────────────────────────────────
 // Compact info strip that summarises the term's broadsheet approvals. For
-// the current term it surfaces readiness — how close the term is to being
-// publishable. For previous terms it displays a static Published state
-// alongside the historical approval counts.
+// the current, unpublished term it surfaces readiness — how close the term
+// is to being publishable. A published term shows Published with its date;
+// an unpublished previous term shows Not Published.
 function TermProgressStrip({
   approved,
   pending,
@@ -602,6 +658,8 @@ function TermProgressStrip({
   allApproved,
   isPending,
   isPreviousTerm,
+  isPublished,
+  publishedAt,
 }: {
   approved: number;
   pending: number;
@@ -609,6 +667,8 @@ function TermProgressStrip({
   allApproved: boolean;
   isPending: boolean;
   isPreviousTerm: boolean;
+  isPublished: boolean;
+  publishedAt: string | null;
 }) {
   if (isPending) {
     return (
@@ -616,13 +676,18 @@ function TermProgressStrip({
     );
   }
 
-  // Readiness label — reflects how close the term is to being publishable
-  // for the current term, or a fixed Published state for previous terms.
+  // Readiness label — the publish state once it is settled, otherwise how
+  // close the current term is to being publishable.
   let readiness: { label: string; classes: string };
-  if (isPreviousTerm) {
+  if (isPublished) {
     readiness = {
       label: "Published",
       classes: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    };
+  } else if (isPreviousTerm) {
+    readiness = {
+      label: "Not Published",
+      classes: "bg-slate-100 text-slate-600 border-slate-200",
     };
   } else if (total === 0) {
     readiness = {
@@ -650,14 +715,15 @@ function TermProgressStrip({
   const progressPercent = total === 0 ? 0 : (approved / total) * 100;
 
   // Card title varies per mode so the strip's purpose is unambiguous.
-  const cardTitle = isPreviousTerm
-    ? "Term Results Status"
-    : "Term Approval Progress";
+  const cardTitle =
+    isPublished || isPreviousTerm
+      ? "Term Results Status"
+      : "Term Approval Progress";
 
-  // Progress bar colour — emerald when everything is signed off (or the
-  // term is a historical published one), violet during in-progress terms.
+  // Progress bar colour — emerald when everything is signed off or the term
+  // is published, violet while approvals are in progress.
   const progressBarColor =
-    isPreviousTerm || allApproved ? "bg-emerald-500" : "bg-violet-500";
+    isPublished || allApproved ? "bg-emerald-500" : "bg-violet-500";
 
   return (
     <div className="rounded-2xl border border-indigo-100 bg-white p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-3">
@@ -679,6 +745,9 @@ function TermProgressStrip({
         <span className="text-[11px] text-slate-500">
           {approved} of {total} arm{total === 1 ? "" : "s"} approved
           {pending > 0 ? ` · ${pending} pending` : ""}
+          {isPublished && publishedAt
+            ? ` · Published ${formatAccessTime(publishedAt)}`
+            : ""}
         </span>
       </div>
 
