@@ -302,7 +302,7 @@ function SummaryCell({ children }: { children: React.ReactNode }) {
 // ── ScoreCell ─────────────────────────────────────────────────────────────
 function ScoreCell({ score }: { score: number | null | undefined }) {
   if (score === -1) {
-    return <span className="text-[9px] font-semibold text-slate-500">ABS</span>;
+    return <span className="text-[9px] font-semibold text-amber-700">ABS</span>;
   }
   if (score == null) return <>—</>;
   return <>{score}</>;

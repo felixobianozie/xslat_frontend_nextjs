@@ -16,6 +16,10 @@
 //   - Each page starts with a fresh table header so the printout reads
 //     naturally page-by-page.
 //   - `break-before-page` puts a Tailwind-driven page break between sheets.
+//   - Exempted subjects show "N/A" in each cell (ExemptCell), absences show
+//     "ABS" in amber, and the last
+//     page's MISSING column counts the subjects with missing records, as on
+//     screen (lib/Missingrecords.ts).
 //
 // react-to-print integration:
 //   The parent (BroadsheetDetail) forwards a ref into this component via
@@ -32,6 +36,8 @@ import {
   type BroadsheetSort,
 } from "../broadsheetsort";
 import { personName } from "@/lib/Personname";
+import { findMissingRecords, isExempted } from "@/lib/Missingrecords";
+import ExemptCell from "./ExemptCell";
 
 // How many subjects to show per printed page. Tweak alongside the
 // per-cell padding if you ever change the unit count.
@@ -159,6 +165,13 @@ const PrintableBroadsheet = forwardRef<
                   {/* Summary columns appear on the LAST page only. */}
                   {isLastPage && (
                     <>
+                      {/* Subjects with missing records (no exempted ones). */}
+                      <th
+                        className="border border-indigo-900 px-1 py-1"
+                        rowSpan={2}
+                      >
+                        MISSING
+                      </th>
                       <th
                         className="border border-indigo-900 px-1 py-1"
                         rowSpan={2}
@@ -257,6 +270,29 @@ const PrintableBroadsheet = forwardRef<
                       {pageSubjects.map((subject) => {
                         const subjectResult =
                           studentResult?.subjects[subject.id];
+
+                        // Exempted: "N/A" in every cell of the subject.
+                        if (isExempted(subject, student.id)) {
+                          return (
+                            <Fragment
+                              key={`prn-${student.id}-${subject.id}-group`}
+                            >
+                              {[
+                                ...units.map((unit) => unit.id),
+                                "total",
+                                "grade",
+                              ].map((cellKey) => (
+                                <td
+                                  key={`${student.id}-${subject.id}-${cellKey}`}
+                                  className="border border-slate-300 px-1 py-1 text-center"
+                                >
+                                  <ExemptCell />
+                                </td>
+                              ))}
+                            </Fragment>
+                          );
+                        }
+
                         return (
                           <Fragment
                             key={`prn-${student.id}-${subject.id}-group`}
@@ -272,7 +308,11 @@ const PrintableBroadsheet = forwardRef<
                                   key={`${student.id}-${subject.id}-${unit.id}`}
                                   className="border border-slate-300 px-1 py-1 text-center"
                                 >
-                                  {raw === -1 ? "ABS" : (raw ?? "—")}
+                                  {raw === -1 ? (
+                                    <span className="text-amber-700">ABS</span>
+                                  ) : (
+                                    (raw ?? "—")
+                                  )}
                                 </td>
                               );
                             })}
@@ -294,6 +334,18 @@ const PrintableBroadsheet = forwardRef<
 
                       {isLastPage && (
                         <>
+                          <td className="border border-slate-300 px-1 py-1 text-center">
+                            <PrintMissingCount
+                              count={
+                                findMissingRecords(
+                                  student.id,
+                                  orderedSubjects,
+                                  units,
+                                  studentResult,
+                                ).length
+                              }
+                            />
+                          </td>
                           <td className="border border-slate-300 px-1 py-1 text-center font-semibold">
                             {totalObtained}
                           </td>
@@ -321,3 +373,13 @@ const PrintableBroadsheet = forwardRef<
 });
 
 export default PrintableBroadsheet;
+
+// The printout's Missing Records count: red when above zero. No link icon,
+// since a printed page can't be clicked.
+function PrintMissingCount({ count }: { count: number }) {
+  return count > 0 ? (
+    <span className="font-semibold text-rose-700">{count}</span>
+  ) : (
+    <>0</>
+  );
+}

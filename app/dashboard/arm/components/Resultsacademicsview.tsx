@@ -156,7 +156,7 @@ export default function ResultsAcademicsView({
                       className="px-3 py-3 text-center text-slate-700 tabular-nums"
                     >
                       {raw === -1 ? (
-                        <span className="text-slate-400 text-[10px]">ABS</span>
+                        <span className="text-amber-700 text-[10px]">ABS</span>
                       ) : (
                         (raw ?? "—")
                       )}
@@ -228,7 +228,7 @@ export default function ResultsAcademicsView({
                     </span>
                     <span className="text-slate-800 tabular-nums">
                       {raw === -1 ? (
-                        <span className="text-slate-400 text-[10px]">ABS</span>
+                        <span className="text-amber-700 text-[10px]">ABS</span>
                       ) : (
                         (raw ?? "—")
                       )}

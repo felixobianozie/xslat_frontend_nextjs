@@ -20,8 +20,8 @@
 //     obscure the last data row.
 //
 // Exempted subjects and missing records (lib/Missingrecords.ts):
-//   - Every cell of a subject the student is exempted from shows "EX" in
-//     green (ExemptCell), so it is never mistaken for a blank score ("—").
+//   - Every cell of a subject the student is exempted from shows "N/A" in
+//     blue (ExemptCell), so it is never mistaken for a blank score ("—").
 //   - Missing Records, after Subjects Taken, counts the subjects with at
 //     least one blank unit; exempted subjects are never counted. A count
 //     above zero is a button that opens MissingRecordsModal with the
@@ -327,7 +327,7 @@ export default function BroadsheetCognitiveView({
                   {orderedSubjects.map((subject) => {
                     const subjectResult = studentResult?.subjects[subject.id];
 
-                    // Exempted: "EX" in every cell of the subject.
+                    // Exempted: "N/A" in every cell of the subject.
                     if (isExempted(subject, student.id)) {
                       return (
                         <Fragment key={`${student.id}-${subject.id}-group`}>
@@ -530,12 +530,12 @@ function SummaryCell({
 
 // ── ScoreCell ─────────────────────────────────────────────────────────────
 // Presentation for a single cognitive-score cell. Renders the raw score
-// when present, "—" when missing, and a smaller-weight "ABS" pill for the
-// absent sentinel (-1). Extracted so all three tables can share the same
+// when present, "—" when missing, and a smaller-weight amber "ABS" pill for
+// the absent sentinel (-1). Extracted so all three tables can share the same
 // rendering for the absent case.
 function ScoreCell({ score }: { score: number | null | undefined }) {
   if (score === -1) {
-    return <span className="text-[9px] font-semibold text-slate-500">ABS</span>;
+    return <span className="text-[9px] font-semibold text-amber-700">ABS</span>;
   }
   if (score == null) return <>—</>;
   return <>{score}</>;

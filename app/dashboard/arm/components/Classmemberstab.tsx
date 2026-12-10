@@ -1006,7 +1006,9 @@ export default function ClassMembersTab() {
           on A4 portrait. This markup only carries the semantic scope hooks
           (class-roster-print, print-banner-row, print-columns-row,
           arm-label, rest) the stylesheet targets. */}
-      <div className="h-0 overflow-hidden">
+      {/* `relative` keeps positioned content inside the template (such as
+          screen-reader-only labels) clipped by this zero-height box. */}
+      <div className="relative h-0 overflow-hidden">
         <div ref={printRef} className="class-roster-print">
           <table>
             <thead>

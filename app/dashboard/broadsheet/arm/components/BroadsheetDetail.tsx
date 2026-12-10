@@ -230,7 +230,9 @@ export default function BroadsheetDetail() {
       {/* ── Hidden print template ───────────────────────────────────── */}
       {/* Kept in the DOM (not display:none) so refs and layout work, but
           collapsed to zero height so it doesn't take up screen space. */}
-      <div className="h-0 overflow-hidden" aria-hidden="true">
+      {/* `relative` keeps positioned content inside the template (such as
+          screen-reader-only labels) clipped by this zero-height box. */}
+      <div className="relative h-0 overflow-hidden" aria-hidden="true">
         <PrintableBroadsheet ref={printRef} sort={sort} />
       </div>
     </div>

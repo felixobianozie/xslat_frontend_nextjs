@@ -550,7 +550,9 @@ export default function ArmList({
       </div>
 
       {/* Hidden print template — receives the currently visible arms */}
-      <div className="h-0 overflow-hidden">
+      {/* `relative` keeps positioned content inside the template (such as
+          screen-reader-only labels) clipped by this zero-height box. */}
+      <div className="relative h-0 overflow-hidden">
         <ArmPrintTemplate ref={printRef} arms={visibleArms} />
       </div>
     </>

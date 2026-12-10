@@ -315,11 +315,11 @@ function SummaryCell({ children }: { children: React.ReactNode }) {
 }
 
 // ── ScoreCell ─────────────────────────────────────────────────────────────
-// Small helper matching the cognitive view — small-weight ABS pill for
+// Small helper matching the cognitive view — small-weight amber ABS pill for
 // the absent sentinel, "—" for missing, raw score otherwise.
 function ScoreCell({ score }: { score: number | null | undefined }) {
   if (score === -1) {
-    return <span className="text-[9px] font-semibold text-slate-500">ABS</span>;
+    return <span className="text-[9px] font-semibold text-amber-700">ABS</span>;
   }
   if (score == null) return <>—</>;
   return <>{score}</>;

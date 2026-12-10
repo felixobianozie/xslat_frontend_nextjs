@@ -1133,7 +1133,9 @@ export default function StudentList({ initialData }: StudentListProps) {
       />
 
       {/* Hidden print template — prints the students currently on screen */}
-      <div className="h-0 overflow-hidden">
+      {/* `relative` keeps positioned content inside the template (such as
+          screen-reader-only labels) clipped by this zero-height box. */}
+      <div className="relative h-0 overflow-hidden">
         <StudentPrintTemplate ref={printRef} students={students} />
       </div>
     </>

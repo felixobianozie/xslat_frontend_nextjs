@@ -477,7 +477,7 @@ function TraitRow({
             onChange={onChange}
           />
         ) : existing?.is_absent ? (
-          <span className="text-slate-400 text-[10px]">ABS</span>
+          <span className="text-amber-700 text-[10px]">ABS</span>
         ) : existing ? (
           <span className="text-slate-700">
             {existing.score}
@@ -574,7 +574,7 @@ function TraitCard({
             onChange={onChange}
           />
         ) : existing?.is_absent ? (
-          <span className="text-slate-400 text-[10px]">ABS</span>
+          <span className="text-amber-700 text-[10px]">ABS</span>
         ) : existing ? (
           <span className="text-slate-800 tabular-nums">{existing.score}</span>
         ) : (

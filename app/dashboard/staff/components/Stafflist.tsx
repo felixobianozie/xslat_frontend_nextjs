@@ -1224,7 +1224,9 @@ export default function StaffList({ initialData }: StaffListProps) {
       )}
 
       {/* Hidden print template — prints all currently loaded portfolios */}
-      <div className="h-0 overflow-hidden">
+      {/* `relative` keeps positioned content inside the template (such as
+          screen-reader-only labels) clipped by this zero-height box. */}
+      <div className="relative h-0 overflow-hidden">
         <StaffPrintTemplate ref={printRef} portfolios={portfolios} />
       </div>
     </>
