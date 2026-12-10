@@ -16,7 +16,8 @@
 //   4. Remark guide (ResultsRemarkGuide) — the student's name, average,
 //      position, decision, grade summary, and strongest / weakest subjects,
 //      shown once, directly above the comments, so both can be written
-//      without scrolling back to the figures.
+//      without scrolling back to the figures — followed by the
+//      missing-records bar (ResultsMissingRecordsBar).
 //   5. Teacher's Comment editor.
 //   6. Principal's Comment editor.
 //
@@ -31,6 +32,8 @@
 import { useArmDetails } from "../context/Armdetailsprovider";
 import ResultsAcademicsView from "./Resultsacademicsview";
 import ResultsRemarkGuide from "./Resultsremarkguide";
+import ResultsMissingRecordsBar from "./Resultsmissingrecordsbar";
+import type { MissingRecord } from "@/lib/Missingrecords";
 import ResultsRemarks from "./Resultsremarks";
 import ResultsTraitsGridView from "./Resultstraitsgridview";
 
@@ -40,6 +43,8 @@ interface ResultsGeneralViewProps {
   // From the class compute payload, for the remark guide.
   classAverage: number;
   population: number;
+  // The student's subjects with missing records; null while unknown.
+  missingRecords: MissingRecord[] | null;
 }
 
 export default function ResultsGeneralView({
@@ -47,6 +52,7 @@ export default function ResultsGeneralView({
   studentResult,
   classAverage,
   population,
+  missingRecords,
 }: ResultsGeneralViewProps) {
   const { arm } = useArmDetails();
 
@@ -86,6 +92,7 @@ export default function ResultsGeneralView({
           classAverage={classAverage}
           population={population}
         />
+        <ResultsMissingRecordsBar missing={missingRecords} />
         <ResultsRemarks
           kind="teacher"
           student={student}

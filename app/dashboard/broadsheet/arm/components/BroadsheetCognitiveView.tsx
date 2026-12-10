@@ -5,7 +5,7 @@
 //
 // Wide academics table. Every column belongs to a (subject, unit) pair from
 // the cognitive assessment format, plus a per-subject TOTAL and GRADE, plus
-// the class-wide summary columns (Subjects Taken, Overall Total, Total
+// the class-wide summary columns (Subjects Taken, Missing Records, Overall Total, Total
 // Obtainable, Average, Position, Grades Summary, Decision).
 //
 // Rendering choices:
@@ -19,6 +19,14 @@
 //     carries a small bottom-spacer div so the horizontal scrollbar doesn't
 //     obscure the last data row.
 //
+// Exempted subjects and missing records (lib/Missingrecords.ts):
+//   - Every cell of a subject the student is exempted from shows "EX" in
+//     green (ExemptCell), so it is never mistaken for a blank score ("—").
+//   - Missing Records, after Subjects Taken, counts the subjects with at
+//     least one blank unit; exempted subjects are never counted. A count
+//     above zero is a button that opens MissingRecordsModal with the
+//     subjects and their blank units.
+//
 // Loading gate:
 //   isPending (top-level, arm-fetch) is handled by the parent — this file
 //   is only mounted once the arm has loaded. But secondary queries
@@ -29,6 +37,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { Fragment, useMemo, useState } from "react";
+import { SquareArrowOutUpRight } from "lucide-react";
 
 import EmptyState from "../../../components/Emptystate";
 import TableLoader from "../../../components/Tableloader";
@@ -36,7 +45,14 @@ import { useBroadsheetDetails } from "../context/BroadsheetDetailsProvider";
 import { sortStudents, type BroadsheetSort } from "../broadsheetsort";
 import BroadsheetRowActionMenu from "./BroadsheetRowActionMenu";
 import StudentInfoModal, { StudentInfoVariant } from "./StudentInfoModal";
+import MissingRecordsModal from "./MissingRecordsModal";
+import ExemptCell from "./ExemptCell";
 import { matchesPersonSearch, personName } from "@/lib/Personname";
+import {
+  findMissingRecords,
+  isExempted,
+  type MissingRecord,
+} from "@/lib/Missingrecords";
 
 // Tracks which row's modal is open. Stored at this level (rather than in
 // each row) so only one modal is ever mounted at a time.
@@ -71,6 +87,11 @@ export default function BroadsheetCognitiveView({
   } = useBroadsheetDetails();
 
   const [activeModal, setActiveModal] = useState<ActiveModalState | null>(null);
+  // The student whose missing records are listed in MissingRecordsModal.
+  const [missingFor, setMissingFor] = useState<{
+    student: ArmStudent;
+    missing: MissingRecord[];
+  } | null>(null);
 
   // Sort assessment-format units by display_order so the column order is
   // stable across renders and matches the score-entry UI.
@@ -211,6 +232,7 @@ export default function BroadsheetCognitiveView({
 
               {/* Summary columns — rotated on md-, horizontal on lg+. */}
               <SummaryHeader>Subjects Taken</SummaryHeader>
+              <SummaryHeader>Missing Records</SummaryHeader>
               <SummaryHeader>Overall Total</SummaryHeader>
               <SummaryHeader>Total Obtainable</SummaryHeader>
               <SummaryHeader>Average</SummaryHeader>
@@ -304,6 +326,29 @@ export default function BroadsheetCognitiveView({
                   {/* Subject groups */}
                   {orderedSubjects.map((subject) => {
                     const subjectResult = studentResult?.subjects[subject.id];
+
+                    // Exempted: "EX" in every cell of the subject.
+                    if (isExempted(subject, student.id)) {
+                      return (
+                        <Fragment key={`${student.id}-${subject.id}-group`}>
+                          {[
+                            ...units.map((unit) => unit.id),
+                            "total",
+                            "grade",
+                          ].map((cellKey, idx) => (
+                            <td
+                              key={`${student.id}-${subject.id}-${cellKey}`}
+                              className={`px-1 py-2 ${
+                                idx === 0 ? "border-l border-l-indigo-100" : ""
+                              }`}
+                            >
+                              <ExemptCell />
+                            </td>
+                          ))}
+                        </Fragment>
+                      );
+                    }
+
                     return (
                       <Fragment key={`${student.id}-${subject.id}-group`}>
                         {units.map((unit, idx) => {
@@ -344,6 +389,18 @@ export default function BroadsheetCognitiveView({
                       `subject_count` (arm-offered subjects minus the
                       student's exclusions) */}
                   <SummaryCell>{studentResult?.subject_count ?? 0}</SummaryCell>
+                  <SummaryCell>
+                    <MissingRecordsCount
+                      missing={findMissingRecords(
+                        student.id,
+                        orderedSubjects,
+                        units,
+                        studentResult,
+                      )}
+                      studentName={personName(student)}
+                      onOpen={(missing) => setMissingFor({ student, missing })}
+                    />
+                  </SummaryCell>
                   {/* Overall Total and Total Obtainable both come straight
                       from the backend compute payload. */}
                   <SummaryCell>{studentResult?.total_score ?? 0}</SummaryCell>
@@ -384,6 +441,14 @@ export default function BroadsheetCognitiveView({
             so we drop a real spacer element instead. */}
         <div aria-hidden className="h-4" />
       </div>
+
+      {missingFor && (
+        <MissingRecordsModal
+          student={missingFor.student}
+          missing={missingFor.missing}
+          onClose={() => setMissingFor(null)}
+        />
+      )}
 
       {activeModal && (
         <StudentInfoModal
@@ -474,4 +539,30 @@ function ScoreCell({ score }: { score: number | null | undefined }) {
   }
   if (score == null) return <>—</>;
   return <>{score}</>;
+}
+
+// ── MissingRecordsCount ───────────────────────────────────────────────────
+// The Missing Records cell. Zero is plain text. Above zero it is a red count
+// with an outward-link icon, as a button that opens the student's list.
+function MissingRecordsCount({
+  missing,
+  studentName,
+  onOpen,
+}: {
+  missing: MissingRecord[];
+  studentName: string;
+  onOpen: (missing: MissingRecord[]) => void;
+}) {
+  if (missing.length === 0) return <>0</>;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(missing)}
+      aria-label={`${missing.length} ${missing.length === 1 ? "subject" : "subjects"} with missing records for ${studentName}. Show them`}
+      className="cursor-pointer inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold text-rose-700 underline-offset-2 hover:bg-rose-50 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-200"
+    >
+      {missing.length}
+      <SquareArrowOutUpRight size={11} strokeWidth={2.25} aria-hidden="true" />
+    </button>
+  );
 }

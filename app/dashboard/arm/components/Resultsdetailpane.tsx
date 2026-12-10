@@ -9,7 +9,8 @@
 //   3. Prev / Next student navigation
 //   4. Selected student's full name
 //   5. Summary stats card (class average, student average, position,
-//      decision, then gender, total and grade summary)
+//      decision, then gender, total and grade summary), followed by the
+//      missing-records bar (ResultsMissingRecordsBar)
 //   6. The active filter's view: ACADEMICS (ResultsAcademicsView),
 //      BEHAVIOURS and SKILLS (ResultsTraitsGridView), or GENERAL
 //      (ResultsGeneralView). A loader shows instead while the arm detail or
@@ -19,6 +20,8 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useArmDetails } from "../context/Armdetailsprovider";
+import { useArmSubjects } from "../hooks/Usearmsubjects";
+import ResultsMissingRecordsBar from "./Resultsmissingrecordsbar";
 import TableLoader from "../../components/Tableloader";
 import ResultsAcademicsView from "./Resultsacademicsview";
 import ResultsTraitsGridView from "./Resultstraitsgridview";
@@ -26,6 +29,7 @@ import ResultsGeneralView from "./Resultsgeneralview";
 import { ResultsFilterKey } from "./Resultsfilter";
 import { personName } from "@/lib/Personname";
 import { ordinal } from "@/lib/Ordinal";
+import { findMissingRecords, type MissingRecord } from "@/lib/Missingrecords";
 
 interface ResultsDetailPaneProps {
   student: ArmStudent;
@@ -69,6 +73,21 @@ export default function ResultsDetailPane({
   // configured". While either is loading we show a loader in place of the
   // child view so the user isn't briefly told the format is missing.
   const filterViewLoading = armLoading || classResultLoading;
+
+  // The student's subjects with missing records, shown in the bar below the
+  // summary card and again above the Teacher's Comment. Null while the arm,
+  // its subjects or the class results are still loading, or if the subjects
+  // failed to load, so the bar never reports on incomplete data.
+  const subjectsQuery = useArmSubjects();
+  const missingRecords: MissingRecord[] | null =
+    filterViewLoading || !subjectsQuery.data || !arm
+      ? null
+      : findMissingRecords(
+          student.id,
+          subjectsQuery.data.data,
+          arm.cognitive_assessment_format?.units ?? [],
+          studentResult,
+        );
 
   // Compute Prev / Next neighbours from the master list. Edges clamp.
   const currentIndex = allStudents.findIndex((s) => s.id === student.id);
@@ -151,6 +170,8 @@ export default function ResultsDetailPane({
         gradingSummary={studentResult?.grading_summary}
       />
 
+      <ResultsMissingRecordsBar missing={missingRecords} />
+
       {/* ── Filter-specific view ──────────────────────────────────────
           While the arm-detail or compute query is still pending, render a
           loader instead of the actual view. Without this gate the child
@@ -195,6 +216,7 @@ export default function ResultsDetailPane({
               studentResult={studentResult}
               classAverage={classResult.class_average}
               population={classResult.student_population}
+              missingRecords={missingRecords}
             />
           )}
         </>
