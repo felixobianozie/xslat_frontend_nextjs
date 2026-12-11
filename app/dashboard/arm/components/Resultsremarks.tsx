@@ -75,6 +75,8 @@ const COPY = {
 // reword a preset — this is the single source of truth for the picker copy.
 const REMARK_PRESETS = {
   good: [
+    "Nice work this term. Your effort is clearly showing in your results.",
+    "Good work. Stay consistent and keep pushing.",
     "A really good term. Your hard work is paying off, so keep it going next term.",
     "You've been consistent all term and it shows. Keep it up.",
     "You've done very well. With the same effort next term, you could be among the very best in the class.",
@@ -83,6 +85,8 @@ const REMARK_PRESETS = {
     "You've improved a lot this term, and it shows. Build on this next term.",
   ],
   improve: [
+    "Your results can be much better. Pay closer attention and give your books more time.",
+    "This term fell short, but you can turn it around. Start now and stay at it.",
     "You can do better than this. Revise regularly and ask for help early when something is unclear.",
     "Some subjects need more of your attention. A little extra practice each day will make a real difference.",
     "This result doesn't show what you're truly capable of. More steady effort will get you there next term.",

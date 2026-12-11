@@ -91,7 +91,7 @@ export default function BroadsheetDetail() {
   // yet; surface a friendly toast so users know it's coming.
   function handleDownloadPdf() {
     toast.info(
-      "PDF download is in the works — use Print → Save as PDF for now.",
+      "PDF download is in the works. Use Print → Save as PDF for now.",
     );
   }
 
