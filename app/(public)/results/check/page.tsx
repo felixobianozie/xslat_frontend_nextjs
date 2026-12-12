@@ -118,6 +118,14 @@ export default function CheckResultsPage() {
               for review, download or printing.
             </p>
           </header>
+          <div className="my-2 p-2 text-sm bg-red-700 text-white rounded-lg">
+            Due to delays in internal records verification, results for the
+            <b>First Term of the 2026/2027 Academic Session</b> will be
+            available for viewing from{" "}
+            <b>1:00 a.m. on Monday, 14th December 2026</b>. We sincerely
+            apologize for the inconvenience and appreciate your patience and
+            understanding.
+          </div>
 
           <ResultsForm mutation={mutation} />
         </section>
