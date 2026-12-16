@@ -22,16 +22,29 @@ export function composeSchoolAddress(school: {
     .join(", ");
 }
 
-// One score cell. A null score ("no record for this unit") prints as an empty
-// cell, -1 (the backend's explicit "absent" marker) prints as "AB", and any
+// One score cell. A null score ("no record for this unit") prints as "—",
+// -1 (the backend's explicit "absent" marker) prints as "—", and any
 // other number prints as it is.
 export function formatScore(score: number | null): string {
   if (score === null || score === undefined) return "—";
-  if (score === -1) return "AB";
+  if (score === -1) return "—";
   return String(score);
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 
 // The date a result sheet is issued, written like "24 Jul 2026".
 //
@@ -56,7 +69,8 @@ export function formatIssueDate(
     month: "numeric",
     year: "numeric",
   }).formatToParts(moment);
-  const pick = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const pick = (type: string) =>
+    parts.find((p) => p.type === type)?.value ?? "";
 
   // The day goes through Number() because en-GB pads it to two digits when the
   // month is numeric ("05"). The month is looked up in our own list because
