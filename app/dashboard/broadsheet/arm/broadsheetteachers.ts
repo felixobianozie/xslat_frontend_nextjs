@@ -10,10 +10,11 @@
 import { personName } from "@/lib/Personname";
 
 // One teacher of a subject: the portfolio id, which opens their staff profile,
-// and the name as it is displayed.
+// the name as it is displayed, and their public ID ("" when they have none).
 export interface SubjectTeacher {
   id: string;
   name: string;
+  publicId: string;
 }
 
 // One subject of the arm with the teachers who take it.
@@ -70,8 +71,13 @@ export function buildSubjectTeacherRows(
         .flatMap((subjectArm) => subjectArm.teachers)
         .forEach((teacher) => {
           const name = teacherDisplayName(teacher);
-          if (name !== null)
-            teachersById.set(teacher.id, { id: teacher.id, name });
+          if (name !== null) {
+            teachersById.set(teacher.id, {
+              id: teacher.id,
+              name,
+              publicId: teacher.staff_profile?.user?.public_id ?? "",
+            });
+          }
         });
       return {
         id: subject.id,

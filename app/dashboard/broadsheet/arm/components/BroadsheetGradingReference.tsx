@@ -8,20 +8,21 @@
 //   2. The three grading formats (cognitive, affective, psychomotor).
 //
 // Layout note:
-//   The outer 3-card grid (Cog / Aff / Psy) is already responsive
-//   (1 col → 2 col → 3 col). Inside each format card, the individual
-//   grade rows now sit on their own responsive grid (2 col by default,
-//   expanding to 3 col at xl+). Previously the grades stacked one per
-//   line, which read as a long vertical list on desktop even though
-//   most formats define ~6 grades.
+//   The outer 3-card grid (Cog / Aff / Psy) is responsive (1 col → 2 col →
+//   3 col). Inside each format card, the grade rows sit on their own
+//   responsive grid (2 col by default, 3 col at xl+), so a format of ~6
+//   grades reads as a compact block rather than a long list.
 //
-// Pass rule formatting:
-//   `base_value` comes through as a string from the backend (DRF's
-//   DecimalField serialisation). We `parseFloat` it before rendering so
-//   percentages display as percentages, not as "0.5".
+// Pass rule wording:
+//   The sentences come from passrule.ts, which the printed broadsheet's
+//   reference page also uses, so both always say the same thing.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useBroadsheetDetails } from "../context/BroadsheetDetailsProvider";
+import {
+  describePassRuleCriterion,
+  describePassRuleSubject,
+} from "../passrule";
 
 export default function BroadsheetGradingReference() {
   const { arm } = useBroadsheetDetails();
@@ -93,24 +94,6 @@ function PassRule({ rule }: { rule: ArmPassRule | null }) {
     );
   }
 
-  const baseValueNumber = parseFloat(rule.base_value);
-
-  // The natural-language summary the rule label expands to.
-  function summarise(): string {
-    if (rule?.type === "score") {
-      if (rule?.decide_by === "percentage") {
-        return `Overall total must be at least ${Math.round(baseValueNumber * 100)}% of the total obtainable.`;
-      }
-      return `Overall total must be at least ${baseValueNumber}.`;
-    }
-    // type === "count" — student passes when they've passed at least N subjects
-    // (raw count) or at least Y% of subjects (percentage).
-    if (rule?.decide_by === "percentage") {
-      return `Student must pass at least ${Math.round(baseValueNumber * 100)}% of their subjects.`;
-    }
-    return `Student must pass at least ${baseValueNumber} subjects.`;
-  }
-
   return (
     <div>
       {/* Section header — outside the card. Heading + rule name on the
@@ -137,29 +120,17 @@ function PassRule({ rule }: { rule: ArmPassRule | null }) {
         <ul className="flex flex-col gap-2">
           <li className="text-xs text-slate-700 flex items-start gap-2">
             <span className="w-1.5 h-1.5 mt-1.5 bg-violet-500 rounded-full shrink-0" />
-            <span>{summarise()}</span>
+            <span>{describePassRuleCriterion(rule)}</span>
           </li>
-          {rule.subjects.map((subj) => {
-            const subjValue = parseFloat(subj.base_value);
-            const threshold =
-              rule.decide_by === "percentage"
-                ? `${Math.round(subjValue * 100)}%`
-                : String(subjValue);
-            return (
-              <li
-                key={subj.id}
-                className="text-xs text-slate-700 flex items-start gap-2"
-              >
-                <span className="w-1.5 h-1.5 mt-1.5 bg-violet-500 rounded-full shrink-0" />
-                <span>
-                  {subj.subject_definition.name} must reach at least {threshold}
-                  {rule.decide_by === "percentage"
-                    ? " of its total obtainable."
-                    : "."}
-                </span>
-              </li>
-            );
-          })}
+          {rule.subjects.map((subj) => (
+            <li
+              key={subj.id}
+              className="text-xs text-slate-700 flex items-start gap-2"
+            >
+              <span className="w-1.5 h-1.5 mt-1.5 bg-violet-500 rounded-full shrink-0" />
+              <span>{describePassRuleSubject(rule, subj)}</span>
+            </li>
+          ))}
         </ul>
       </div>
     </div>
@@ -170,8 +141,7 @@ function PassRule({ rule }: { rule: ArmPassRule | null }) {
 // Grade rows sit on a responsive grid inside each card: two columns by
 // default (readable on mobile without stretching), three columns at xl+
 // where the outer 3-card grid still leaves each card ~one-third of the
-// viewport. Individual grade tiles keep the same visual weight as before —
-// the change is purely layout.
+// viewport.
 function GradingFormatCard({
   title,
   description,

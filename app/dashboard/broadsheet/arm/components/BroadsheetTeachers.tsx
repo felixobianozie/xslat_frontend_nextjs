@@ -7,7 +7,9 @@
 //
 //   1. Class Teachers: the class teacher and the assistant class teacher, side
 //      by side.
-//   2. Subject Teachers: the arm's subjects, each with the teachers who take it,
+//   2. Whatever the page passes as `afterClassTeachers` (the key to
+//      abbreviations), matching its place on the printed reference page.
+//   3. Subject Teachers: the arm's subjects, each with the teachers who take it,
 //      in the same alphabetical order as the cognitive table's columns.
 //
 // Both headings, and the space between the sections, follow the grading
@@ -40,7 +42,13 @@ import {
 import { useBroadsheetDetails } from "../context/BroadsheetDetailsProvider";
 import StaffNameLink from "../../../components/Staffnamelink";
 
-export default function BroadsheetTeachers() {
+export default function BroadsheetTeachers({
+  afterClassTeachers,
+}: {
+  // Shown between the class teachers and the subject teachers (the key to
+  // abbreviations, matching its place on the printed reference page).
+  afterClassTeachers?: React.ReactNode;
+}) {
   const { arm, armId, subjects, subjectsPending, subjectsIsError } =
     useBroadsheetDetails();
 
@@ -70,6 +78,8 @@ export default function BroadsheetTeachers() {
           />
         </div>
       </div>
+
+      {afterClassTeachers}
 
       <div>
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -139,6 +149,12 @@ export default function BroadsheetTeachers() {
                         <StaffNameLink portfolioId={teacher.id}>
                           {teacher.name}
                         </StaffNameLink>
+                        {teacher.publicId && (
+                          <span className="text-[10px] text-slate-400">
+                            {" "}
+                            ({teacher.publicId})
+                          </span>
+                        )}
                       </p>
                     ))}
                   </div>

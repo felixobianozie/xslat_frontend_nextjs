@@ -5,8 +5,17 @@
 //
 // Orchestrator for the broadsheet detail page. Holds the local UI state
 // (which view is active, what's typed in the search box, the print ref) and
-// composes the toolbar + active view + grading reference + hidden printable
-// template.
+// composes the toolbar + legend + active view + grading reference + hidden
+// printable template.
+//
+// Printing: one extended Print control.
+//   - The Print part (printer icon, label, arrow) opens a menu of the papers
+//     in ../printlayout.ts (A4, A3; landscape only), A4 first. Choosing one
+//     prints straight away on that paper.
+//   - The ⚙ part opens the page density settings (PrintDensitySettings):
+//     subjects per page for A4 and A3 separately, kept for the visit.
+//     Printing uses the density of the paper chosen in the Print menu.
+//   The two parts work independently: neither opens nor changes the other.
 //
 // Why does this component own state, not the provider?
 //   The view-toggle and search query are pure UI concerns — they don't
@@ -15,10 +24,17 @@
 //   redundant re-renders in the cognitive/affective/psychomotor tables.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useReactToPrint } from "react-to-print";
-import { ArrowUpDown, Check, Download, Printer, Search } from "lucide-react";
-import { toast } from "react-toastify";
+import {
+  ArrowUpDown,
+  Check,
+  ChevronDown,
+  Printer,
+  Search,
+  Settings2,
+} from "lucide-react";
 
 import DropdownPanel from "../../../components/Dropdownpanel";
 import TableLoader from "../../../components/Tableloader";
@@ -38,9 +54,26 @@ import BroadsheetPsychomotorView from "./BroadsheetPsychomotorView";
 import BroadsheetGradingReference from "./BroadsheetGradingReference";
 import BroadsheetTeachers from "./BroadsheetTeachers";
 import PrintableBroadsheet from "./PrintableBroadsheet";
+import BroadsheetLegend from "./BroadsheetLegend";
+import PrintDensitySettings from "./PrintDensitySettings";
+import {
+  DEFAULT_PRINT_LAYOUT,
+  PRINT_LAYOUT_ORDER,
+  PRINT_LAYOUTS,
+  type PrintLayoutKey,
+} from "../printlayout";
 
 export default function BroadsheetDetail() {
-  const { arm, isPending } = useBroadsheetDetails();
+  const { arm, subjects, isPending } = useBroadsheetDetails();
+
+  // What the density settings depend on: the arm's own assessment units (in
+  // order), its number of subjects and its grading format.
+  const unitLabels = [...(arm?.cognitive_assessment_format?.units ?? [])]
+    .sort((a, b) => a.display_order - b.display_order)
+    .map((unit) => unit.abbr);
+  const gradeSymbols = (arm?.cog_grading_format?.grades ?? []).map(
+    (grade) => grade.symbol,
+  );
 
   // ── Local UI state ───────────────────────────────────────────────────
   const [view, setView] = useState<BroadsheetView>("cognitive");
@@ -73,26 +106,53 @@ export default function BroadsheetDetail() {
     ? `${arm.level.section.abbr}-${arm.level.abbr}-${arm.abbr}-broadsheet`
     : "broadsheet";
 
+  // The paper layout of the printout and the printer's page size. Set by the
+  // Print menu just before printing; A4 landscape until one is chosen.
+  const [printLayoutKey, setPrintLayoutKey] =
+    useState<PrintLayoutKey>(DEFAULT_PRINT_LAYOUT);
+  const printLayout = PRINT_LAYOUTS[printLayoutKey];
+
   const handlePrint = useReactToPrint({
     contentRef: printRef,
     documentTitle: printTitle,
-    // A4 landscape — the broadsheet has many columns, portrait would
-    // truncate them at the page edge.
     pageStyle: `
-      @page { size: A4 landscape; margin: 12mm; }
+      @page { size: ${printLayout.pageCss}; margin: ${printLayout.marginMm}mm; }
       @media print {
         body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       }
     `,
   });
 
-  // PDF download is conceptually similar to printing but uses a different
-  // pipeline (server-side rendering or a client-side PDF lib). Not wired
-  // yet; surface a friendly toast so users know it's coming.
-  function handleDownloadPdf() {
-    toast.info(
-      "PDF download is in the works. Use Print → Save as PDF for now.",
-    );
+  // The Print menu.
+  const [printMenuOpen, setPrintMenuOpen] = useState(false);
+  const printTriggerRef = useRef<HTMLButtonElement>(null);
+
+  // Page density: subjects per page for each paper (null = the code-defined
+  // default), and which paper the settings popover is adjusting.
+  const [density, setDensity] = useState<Record<PrintLayoutKey, number | null>>(
+    {
+      "a4-landscape": null,
+      "a3-landscape": null,
+    },
+  );
+  const [densityPaper, setDensityPaper] =
+    useState<PrintLayoutKey>(DEFAULT_PRINT_LAYOUT);
+  const [densityOpen, setDensityOpen] = useState(false);
+  const densityTriggerRef = useRef<HTMLButtonElement>(null);
+
+  // handlePrint from the latest render: its page size follows printLayout.
+  // Updated in a layout effect so it is current as soon as flushSync below
+  // has applied a newly chosen layout.
+  const latestPrint = useRef(handlePrint);
+  useLayoutEffect(() => {
+    latestPrint.current = handlePrint;
+  }, [handlePrint]);
+
+  // Apply the chosen layout to the printout and the page size, then print.
+  function printWithLayout(key: PrintLayoutKey) {
+    setPrintMenuOpen(false);
+    flushSync(() => setPrintLayoutKey(key));
+    latestPrint.current();
   }
 
   // ── Loading state ────────────────────────────────────────────────────
@@ -184,24 +244,94 @@ export default function BroadsheetDetail() {
               </DropdownPanel>
             </div>
 
-            <button
-              type="button"
-              onClick={() => handlePrint()}
-              className="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 text-xs text-slate-700 border border-slate-200 bg-white rounded-xl hover:border-violet-300 hover:bg-violet-50 transition-colors"
-              aria-label="Print broadsheet"
-            >
-              <Printer size={12} />
-              <span className="hidden sm:inline">Print</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              className="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 text-xs text-white bg-violet-600 rounded-xl hover:bg-violet-700 transition-colors"
-              aria-label="Download as PDF"
-            >
-              <Download size={12} />
-              <span className="hidden sm:inline">Download PDF</span>
-            </button>
+            {/* Print — one extended control: the Print part opens the paper
+                menu (choosing one prints in it); the ⚙ part opens the page
+                density settings. Both use DropdownPanel, like Sort. */}
+            <div className="relative flex items-stretch rounded-xl border border-slate-200 bg-white transition-colors hover:border-violet-300">
+              <button
+                ref={printTriggerRef}
+                type="button"
+                onClick={() => setPrintMenuOpen((open) => !open)}
+                aria-haspopup="menu"
+                aria-expanded={printMenuOpen}
+                aria-label="Print broadsheet"
+                className="cursor-pointer flex items-center justify-center gap-1.5 rounded-l-xl px-3 py-2 text-xs text-slate-700 transition-colors hover:bg-violet-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-200"
+              >
+                <Printer size={12} />
+                <span className="hidden sm:inline">Print</span>
+                <ChevronDown
+                  size={12}
+                  className={`text-slate-400 transition-transform ${printMenuOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+
+              <DropdownPanel
+                open={printMenuOpen}
+                onClose={() => setPrintMenuOpen(false)}
+                anchorRef={printTriggerRef}
+                width={200}
+                align="right"
+                label="Print broadsheet on"
+              >
+                <div className="py-1">
+                  <p className="px-4 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                    Print on
+                  </p>
+                  {PRINT_LAYOUT_ORDER.map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => printWithLayout(key)}
+                      className="cursor-pointer w-full flex items-center justify-between gap-3 px-4 py-2 text-left text-xs text-slate-600 hover:bg-slate-50 transition-colors"
+                    >
+                      <span>{PRINT_LAYOUTS[key].label}</span>
+                      {key === DEFAULT_PRINT_LAYOUT && (
+                        <span className="text-[10px] text-slate-400">
+                          Default
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </DropdownPanel>
+
+              {/* ⚙ — page density settings, separate from the Print menu. */}
+              <button
+                ref={densityTriggerRef}
+                type="button"
+                onClick={() => setDensityOpen((open) => !open)}
+                aria-haspopup="dialog"
+                aria-expanded={densityOpen}
+                aria-label="Page density settings"
+                title="Page density"
+                className="cursor-pointer flex items-center justify-center rounded-r-xl border-l border-slate-200 bg-slate-50 px-2.5 text-slate-500 transition-colors hover:bg-violet-100 hover:text-violet-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-200"
+              >
+                <Settings2 size={13} />
+              </button>
+
+              <DropdownPanel
+                open={densityOpen}
+                onClose={() => setDensityOpen(false)}
+                anchorRef={densityTriggerRef}
+                width={288}
+                align="right"
+                role="dialog"
+                label="Page density"
+              >
+                <PrintDensitySettings
+                  paper={densityPaper}
+                  onPaperChange={setDensityPaper}
+                  density={density}
+                  onDensityChange={(paper, value) =>
+                    setDensity((current) => ({ ...current, [paper]: value }))
+                  }
+                  unitLabels={unitLabels}
+                  subjectCount={subjects.length}
+                  gradeSymbols={gradeSymbols}
+                />
+              </DropdownPanel>
+            </div>
           </div>
         </div>
       </div>
@@ -225,7 +355,16 @@ export default function BroadsheetDetail() {
 
       {/* ── Teachers ────────────────────────────────────
           The class teacher and assistant, then each subject's teachers. */}
-      <BroadsheetTeachers />
+      <BroadsheetTeachers
+        afterClassTeachers={
+          <div>
+            <h3 className="mb-3 text-sm font-semibold text-slate-800">Key</h3>
+            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
+              <BroadsheetLegend className="text-xs" />
+            </div>
+          </div>
+        }
+      />
 
       {/* ── Hidden print template ───────────────────────────────────── */}
       {/* Kept in the DOM (not display:none) so refs and layout work, but
@@ -233,7 +372,12 @@ export default function BroadsheetDetail() {
       {/* `relative` keeps positioned content inside the template (such as
           screen-reader-only labels) clipped by this zero-height box. */}
       <div className="relative h-0 overflow-hidden" aria-hidden="true">
-        <PrintableBroadsheet ref={printRef} sort={sort} />
+        <PrintableBroadsheet
+          ref={printRef}
+          sort={sort}
+          layoutKey={printLayoutKey}
+          subjectsPerPage={density[printLayoutKey]}
+        />
       </div>
     </div>
   );

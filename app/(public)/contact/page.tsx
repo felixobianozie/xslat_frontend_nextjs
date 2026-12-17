@@ -108,7 +108,7 @@ const contactDetails = [
       </svg>
     ),
     label: "Official Hours",
-    value: "7:00 AM — 2:00 PM",
+    value: "7:00 AM - 2:00 PM",
     sub: "Monday to Friday (WAT)",
     href: null,
     color: "rose",
